@@ -54,6 +54,7 @@ import { FEEDBACK, outcomeMessage } from "../lib/feedback";
 import type { FileInfo, RadialContext } from "../types";
 import { useI18n } from "../i18n";
 import { SharePanel } from "./SharePanel";
+import { Button, IconButton } from "../ui/primitives";
 
 const SIZE = 760;
 const CENTER = SIZE / 2;
@@ -820,8 +821,9 @@ export function RadialMenu() {
         const position = polar((OUTER + INNER) / 2 - 2, angle);
         const Icon = wedge.icon;
         return (
-          <button
+          <Button
             key={`label-${wedge.id}`}
+            variant="plain"
             className={`radial-label ${ring === "formats" ? "is-format" : ""} ${hovered === index ? "is-active" : ""}`}
             style={{ left: position.x, top: position.y }}
             onPointerEnter={() => {
@@ -840,7 +842,7 @@ export function RadialMenu() {
               <Icon size={wedge.id === "convert" ? 23 : 22} strokeWidth={1.8} />
             )}
             <span>{wedge.label}</span>
-          </button>
+          </Button>
         );
       })}
 
@@ -896,9 +898,15 @@ export function RadialMenu() {
             <CircleAlert size={24} strokeWidth={1.8} aria-hidden="true" />
             <strong>{t("actionFailed")}</strong>
             <span className="radial-error-message">{error}</span>
-            <button type="button" onClick={() => setError(null)} aria-label={t("close")}>
+            <IconButton
+              label={t("close")}
+              variant="secondary"
+              size="xs"
+              className="radial-error-close"
+              onClick={() => setError(null)}
+            >
               <X size={14} />
-            </button>
+            </IconButton>
           </div>
         ) : null}
       </div>

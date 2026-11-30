@@ -25,6 +25,14 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { messageFrom } from "../lib/utils";
+import {
+  Button,
+  IconButton,
+  Input,
+  Toast,
+  Toolbar,
+  ToolbarDivider,
+} from "../ui/primitives";
 
 type Tool =
   | "rectangle"
@@ -563,63 +571,84 @@ export function ImageAnnotator({ path, onSaved }: Props) {
 
   return (
     <div className="annotator-shell">
-      <div className="annotator-toolbar">
+      <Toolbar tone="dark" className="annotator-toolbar">
         {tools.map(({ id, icon: Icon, label }) => (
-          <button
+          <Button
             key={id}
-            className={`annotator-tool ${tool === id ? "is-active" : ""}`}
+            variant="toolbar"
+            size="sm"
+            active={tool === id}
             title={label}
             onClick={() => setTool(id)}
           >
             <Icon size={15} />
             <span>{label}</span>
-          </button>
+          </Button>
         ))}
-        <span className="annotator-separator" />
+        <ToolbarDivider />
         {tool === "stamp"
           ? stamps.map(({ id, icon: Icon, label }) => (
-              <button
+              <IconButton
                 key={id}
-                className={`annotator-tool annotator-stamp ${stamp === id ? "is-active" : ""}`}
+                label={label}
+                variant="toolbar"
+                size="sm"
+                active={stamp === id}
                 title={label}
                 onClick={() => setStamp(id)}
               >
                 <Icon size={15} />
-              </button>
+              </IconButton>
             ))
           : null}
-        <span className="annotator-separator" />
+        <ToolbarDivider />
         {cropRect ? (
-          <button className="annotator-tool is-primary" onClick={applyCrop}>
+          <Button
+            variant="toolbar-primary"
+            size="sm"
+            title={t("applyCrop")}
+            onClick={applyCrop}
+          >
             <Check size={15} />
-            {t("applyCrop")}
-          </button>
+            <span>{t("applyCrop")}</span>
+          </Button>
         ) : null}
-        <button className="annotator-tool" onClick={addBackground} title={t("addBackground")}>
+        <Button variant="toolbar" size="sm" onClick={addBackground} title={t("addBackground")}>
           <ImagePlus size={15} />
-          {t("addBackground")}
-        </button>
-        <button className="annotator-tool" onClick={removeBackground} title={t("cutout")}>
+          <span>{t("addBackground")}</span>
+        </Button>
+        <Button variant="toolbar" size="sm" onClick={removeBackground} title={t("cutout")}>
           <Scissors size={15} />
-          {t("cutout")}
-        </button>
-        <button
-          className="annotator-tool"
-          title={t("undo")}
+          <span>{t("cutout")}</span>
+        </Button>
+        <IconButton
+          label={t("undo")}
+          variant="toolbar"
+          size="sm"
           disabled={annotations.length === 0 && imageHistory.length === 0}
           onClick={undo}
         >
           <Undo2 size={15} />
-        </button>
-        <button className="annotator-tool is-primary" onClick={() => void saveCopy(false)}>
+        </IconButton>
+        <Button
+          variant="toolbar-primary"
+          size="sm"
+          title={t("saveCopy")}
+          onClick={() => void saveCopy(false)}
+        >
           {busy && !copying ? <LoaderCircle size={15} className="spin" /> : <Save size={15} />}
-          {t("saveCopy")}
-        </button>
-        <button className="annotator-tool" onClick={() => void saveCopy(true)}>
+          <span>{t("saveCopy")}</span>
+        </Button>
+        <Button
+          variant="toolbar"
+          size="sm"
+          title={t("copy")}
+          onClick={() => void saveCopy(true)}
+        >
           {copying ? <LoaderCircle size={15} className="spin" /> : <Copy size={15} />}
-          {t("copy")}
-        </button>
-      </div>
+          <span>{t("copy")}</span>
+        </Button>
+      </Toolbar>
       <div className="annotator-canvas-wrap">
         <canvas
           ref={canvasRef}
@@ -686,10 +715,15 @@ export function ImageAnnotator({ path, onSaved }: Props) {
             event.currentTarget.releasePointerCapture(event.pointerId);
           }}
         />
-        {error ? <div className="annotator-error" role="alert">{error}</div> : null}
+        {error ? (
+          <Toast tone="error" size="sm" className="annotator-error" role="alert">
+            {error}
+          </Toast>
+        ) : null}
         {textPoint ? (
-          <div className="annotator-text-entry">
-            <input
+          <Toolbar tone="dark" className="annotator-text-entry">
+            <Input
+              className="ui-input--dark ui-input--compact"
               autoFocus
               value={textDraft}
               placeholder={t("textAnnotation")}
@@ -716,9 +750,10 @@ export function ImageAnnotator({ path, onSaved }: Props) {
                 }
               }}
             />
-            <button
-              aria-label={t("confirm")}
-              title={t("confirm")}
+            <IconButton
+              label={t("confirm")}
+              variant="toolbar-primary"
+              size="sm"
               onClick={() => {
                 if (!textDraft.trim()) return;
                 setAnnotations((current) => [
@@ -737,8 +772,8 @@ export function ImageAnnotator({ path, onSaved }: Props) {
               }}
             >
               <Check size={14} />
-            </button>
-          </div>
+            </IconButton>
+          </Toolbar>
         ) : null}
       </div>
     </div>

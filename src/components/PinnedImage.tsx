@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { decodeHexParam, messageFrom } from "../lib/utils";
+import { IconButton } from "../ui/primitives";
 
 interface PinnedPreview {
   id: number;
@@ -141,20 +142,22 @@ export function PinnedImage() {
         )}
       </div>
       <div className="pin-actions">
-        <button
-          type="button"
-          title={t(enlarged ? "restorePin" : "enlargePin")}
+        <IconButton
+          label={t(enlarged ? "restorePin" : "enlargePin")}
+          variant="glass-dark"
+          size="xs"
+          active={enlarged}
           aria-pressed={enlarged}
           onClick={() => void zoom()}
         >
           {enlarged ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-        </button>
-        <button type="button" title={t("copy")} onClick={() => void copy()}>
+        </IconButton>
+        <IconButton label={t("copy")} variant="glass-dark" size="xs" onClick={() => void copy()}>
           <Copy size={13} />
-        </button>
-        <button type="button" title={t("close")} onClick={() => void api.closePin()}>
+        </IconButton>
+        <IconButton label={t("close")} variant="glass-dark" size="xs" onClick={() => void api.closePin()}>
           <X size={13} />
-        </button>
+        </IconButton>
       </div>
     </div>
   );

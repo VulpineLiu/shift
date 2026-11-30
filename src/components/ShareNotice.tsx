@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { decodeHexParam, formatBytes } from "../lib/utils";
 import type { ShareOffer } from "../types";
+import { Badge, Button, ProgressBar, Surface } from "../ui/primitives";
 
 function readOffer(): ShareOffer | null {
   const raw = decodeHexParam(new URLSearchParams(window.location.search).get("offer"));
@@ -74,7 +75,7 @@ export function ShareNotice() {
   const ratio = offer.timeoutSeconds > 0 ? left / offer.timeoutSeconds : 0;
 
   return (
-    <div className="share-notice" data-tauri-drag-region>
+    <Surface variant="solid" radius="lg" className="share-notice" data-tauri-drag-region>
       <div className="share-notice-head" data-tauri-drag-region>
         <span className="share-notice-glyph">
           <Inbox size={16} />
@@ -82,27 +83,25 @@ export function ShareNotice() {
         <span className="share-notice-kicker" data-tauri-drag-region>
           {t("shareNoticeKicker", { peer: offer.peerName })}
         </span>
-        <span className={`share-notice-count ${ratio < 0.25 ? "is-low" : ""}`}>
+        <Badge tone={ratio < 0.25 ? "danger" : "accent"} className="share-notice-count">
           {expired ? t("shareNoticeExpired") : `${left}s`}
-        </span>
+        </Badge>
       </div>
       <div className="share-notice-file" title={offer.fileName}>
         <strong data-tauri-drag-region>{offer.fileName}</strong>
         <small>{formatBytes(offer.size)}</small>
       </div>
       <div className="share-notice-actions">
-        <button className="share-notice-decline" onClick={() => void answer(false)}>
+        <Button variant="secondary" size="md" block onClick={() => void answer(false)}>
           <X size={14} />
           {t("shareNoticeDecline")}
-        </button>
-        <button className="share-notice-accept" onClick={() => void answer(true)}>
+        </Button>
+        <Button variant="primary" size="md" block onClick={() => void answer(true)}>
           <Check size={14} />
           {t("shareNoticeAccept")}
-        </button>
+        </Button>
       </div>
-      <div className="share-notice-bar">
-        <span style={{ width: `${(ratio * 100).toFixed(1)}%` }} />
-      </div>
-    </div>
+      <ProgressBar value={ratio * 100} size="xs" className="share-notice-bar" />
+    </Surface>
   );
 }

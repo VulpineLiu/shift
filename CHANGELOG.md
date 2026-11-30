@@ -10,6 +10,17 @@ repository, not in the source tree. See [`docs/INSTALL.md`](docs/INSTALL.md)
 for installation and [`docs/RELEASE.md`](docs/RELEASE.md) for the channel
 itself.
 
+## 0.1.15 — 2026-11-30
+
+### Changed
+
+- Unified the front-end component library: the main window, editor, annotation
+  toolbar, capture overlay, sharing panels, settings and update screens now use
+  one set of buttons, inputs, tabs, switches, banners, badges and progress
+  controls from `src/ui`.
+- Removed the duplicate OCR core copies at the root of `public/tesseract`; the
+  worker already loads everything from `/tesseract/core/`.
+
 ## 0.1.14 — 2026-11-20
 
 ### Fixed

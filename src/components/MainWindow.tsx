@@ -28,7 +28,6 @@ import {
   RefreshCw,
   ScanLine,
   ScanText,
-  Search,
   Send,
   Settings2,
   ShieldAlert,
@@ -85,6 +84,22 @@ import type {
   SwitchUpdate,
   WriteCheck,
 } from "../types";
+import {
+  Badge,
+  Banner,
+  Button,
+  Code,
+  EmptyState,
+  IconButton,
+  Kbd,
+  SearchField,
+  Section,
+  SectionTitle,
+  Segmented,
+  Surface,
+  SwitchRow,
+  Toast,
+} from "../ui/primitives";
 const FALLBACK_SETTINGS: AppSettings = {
   fileOutputMode: "alongside",
   fileOutputDir: "~/Downloads/Shift",
@@ -247,29 +262,29 @@ function OutputLocation({
   revealLabel,
 }: OutputLocationProps) {
   return (
-    <div className="settings-output">
+    <Surface variant="inset" radius="md" className="settings-output">
       <div className="settings-output-head">
         <span>{label}</span>
         {onReset ? (
-          <button className="settings-link" onClick={onReset}>
+          <Button variant="quiet" size="xs" onClick={onReset}>
             {resetLabel}
-          </button>
+          </Button>
         ) : null}
       </div>
-      <div className="settings-path" title={path}>
+      <Code className="settings-path" title={path}>
         <FolderOpen size={16} />
         <span>{path}</span>
-      </div>
+      </Code>
       <div className="settings-output-actions">
-        <button className="settings-small-button" onClick={onChoose}>
+        <Button variant="secondary" size="sm" onClick={onChoose}>
           <FolderSearch size={16} />
           {chooseLabel}
-        </button>
-        <button className="settings-small-button" onClick={onReveal}>
+        </Button>
+        <Button variant="secondary" size="sm" onClick={onReveal}>
           {revealLabel}
-        </button>
+        </Button>
       </div>
-    </div>
+    </Surface>
   );
 }
 
@@ -348,7 +363,6 @@ export function MainWindow() {
    * stopped, so this is the only aim that engine can be given.
    */
   const dragPointer = useRef<{ x: number; y: number } | null>(null);
-  const runtimeCheckStarted = useRef(false);
 
   async function finishSetup() {
     setSetupOpen(false);
@@ -782,13 +796,12 @@ export function MainWindow() {
   }, [t]);
 
   useEffect(() => {
-    if (!isTauri() || runtimeCheckStarted.current) return;
-    runtimeCheckStarted.current = true;
+    if (!isTauri()) return;
     // Probe while the home screen is idle so opening Runtime components does not
     // wait for every external tool to start once.
     const timer = window.setTimeout(() => void refreshRuntime(), 600);
     return () => window.clearTimeout(timer);
-    // Automatic detection runs only once; later checks come from the refresh button.
+    // Automatic detection runs once per mount; later checks come from the refresh button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -962,6 +975,7 @@ export function MainWindow() {
   const runtimeInstallable = runtimeInfo
     ? runtimeInfo.components.filter((component) => !component.available && component.installable)
     : [];
+  const dropCandidate = Boolean(dragging || rowDragging || dropAction);
 
   return (
     <div
@@ -976,8 +990,9 @@ export function MainWindow() {
           <span className="home-brand-sub">Your Files</span>
         </div>
         <div className="home-bar-actions">
-          <button
-            className="home-quick"
+          <Button
+            variant="secondary"
+            size="md"
             title={t("captureFullscreen")}
             onClick={() => void spring("fullscreen", () => api.captureFullscreen().then(() => undefined))}
           >
@@ -987,35 +1002,39 @@ export function MainWindow() {
               <Maximize size={17} />
             )}
             {t("fullScreen")}
-            <kbd>{IS_MAC ? "⌥⇧4" : "Alt+Shift+4"}</kbd>
-          </button>
-          <button
-            className="home-quick"
+            <Kbd size="sm">{IS_MAC ? "⌥⇧4" : "Alt+Shift+4"}</Kbd>
+          </Button>
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() =>
               void spring("capture", () => api.startCapture("screenshot").then(() => undefined))
             }
           >
             {busy === "capture" ? <LoaderCircle size={17} className="spin" /> : <ScanLine size={17} />}
             {t("capture")}
-            <kbd>{IS_MAC ? "⌥⇧2" : "Alt+Shift+2"}</kbd>
-          </button>
-          <button
-            className="home-quick"
+            <Kbd size="sm">{IS_MAC ? "⌥⇧2" : "Alt+Shift+2"}</Kbd>
+          </Button>
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() =>
               void spring("record", () => api.startCapture("recording").then(() => undefined))
             }
           >
             {busy === "record" ? <LoaderCircle size={17} className="spin" /> : <Circle size={16} />}
             {t("record")}
-            <kbd>{IS_MAC ? "⌥⇧3" : "Alt+Shift+3"}</kbd>
-          </button>
-          <button
-            className={`home-icon-button ${settingsOpen ? "is-active" : ""}`}
-            title={t("settings")}
+            <Kbd size="sm">{IS_MAC ? "⌥⇧3" : "Alt+Shift+3"}</Kbd>
+          </Button>
+          <IconButton
+            label={t("settings")}
+            variant="secondary"
+            size="md"
+            active={settingsOpen}
             onClick={() => setSettingsOpen((value) => !value)}
           >
             <Settings2 size={19} />
-          </button>
+          </IconButton>
         </div>
       </header>
 
@@ -1027,7 +1046,7 @@ export function MainWindow() {
       ) : null}
 
       <main className="home-main">
-        <section className="home-drop">
+        <Surface as="section" variant="glass" radius="hero" className="home-drop">
           {/* A stack rather than a chain of alternatives: an update and a broken
               permission are different news, and hiding one behind the other meant a
               user who fixed the first never learned about the second. A release is
@@ -1035,32 +1054,51 @@ export function MainWindow() {
               only inside Settings. */}
           <div className="home-alerts">
             {updatePending ? (
-              <div className="permission-banner is-update" role="status">
-                <Sparkle size={16} />
-                <span>
-                  {t(
-                    update.status?.state === "ready" ? "updateReadyOnPanel" : "updateAvailableOnPanel",
-                    { version: update.status?.availableVersion ?? "" },
-                  )}
-                </span>
-                <button onClick={openUpdates}>{t("updateOpenPanel")}</button>
-              </div>
+              <Banner
+                tone="success"
+                icon={<Sparkle size={16} />}
+                role="status"
+                action={
+                  <Button variant="success" size="xs" onClick={openUpdates}>
+                    {t("updateOpenPanel")}
+                  </Button>
+                }
+              >
+                {t(
+                  update.status?.state === "ready" ? "updateReadyOnPanel" : "updateAvailableOnPanel",
+                  { version: update.status?.availableVersion ?? "" },
+                )}
+              </Banner>
             ) : null}
             {screenAccess === false ? (
-              <div className="permission-banner" role="alert">
-                <ShieldAlert size={16} />
-                <span>{t("screenPermissionPrompt")}</span>
-                <button onClick={() => void api.openScreenRecordingSettings()}>
-                  {t("openScreenSettings")}
-                </button>
-              </div>
+              <Banner
+                role="alert"
+                icon={<ShieldAlert size={16} />}
+                action={
+                  <Button
+                    variant="primary"
+                    size="xs"
+                    onClick={() => void api.openScreenRecordingSettings()}
+                  >
+                    {t("openScreenSettings")}
+                  </Button>
+                }
+              >
+                {t("screenPermissionPrompt")}
+              </Banner>
             ) : null}
             {hotkeys && !hotkeys.live ? (
-              <div className="permission-banner" role="alert">
-                <ShieldAlert size={16} />
-                <span>{hotkeys.others.length > 0 ? t("hotkeysDead") : t("hotkeysNotLive")}</span>
-                <button onClick={() => void reclaimHotkeys()}>{t("hotkeysFix")}</button>
-              </div>
+              <Banner
+                role="alert"
+                icon={<ShieldAlert size={16} />}
+                action={
+                  <Button variant="primary" size="xs" onClick={() => void reclaimHotkeys()}>
+                    {t("hotkeysFix")}
+                  </Button>
+                }
+              >
+                {hotkeys.others.length > 0 ? t("hotkeysDead") : t("hotkeysNotLive")}
+              </Banner>
             ) : null}
           </div>
           <div className="home-drop-art" aria-hidden="true">
@@ -1091,14 +1129,14 @@ export function MainWindow() {
               all three show as candidates, so the aim is visible before the pointer
               reaches one, and the panel itself never animates. */}
           <div
-            className={`home-primary-actions ${
-              dragging || rowDragging || dropAction ? "has-drop-target" : ""
-            }`}
+            className={`home-primary-actions ${dropCandidate ? "has-drop-target" : ""}`}
           >
-            <button
-              className={`home-primary ${aimedAction === "formats" ? "is-drop-target" : ""} ${
-                spent("formats") ? "is-drop-unavailable" : ""
-              }`}
+            <Button
+              variant="primary"
+              size="xl"
+              className={`${dropCandidate ? "is-drop-candidate" : ""} ${
+                aimedAction === "formats" ? "is-drop-target" : ""
+              } ${spent("formats") ? "is-drop-unavailable" : ""}`}
               disabled={spent("formats")}
               ref={(node) => {
                 dropTargets.current.formats = node;
@@ -1113,11 +1151,13 @@ export function MainWindow() {
                 <FileOutput size={18} />
               )}
               {t("convertFiles")}
-            </button>
-            <button
-              className={`home-secondary ${aimedAction === "tools" ? "is-drop-target" : ""} ${
-                spent("tools") ? "is-drop-unavailable" : ""
-              }`}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xl"
+              className={`${dropCandidate ? "is-drop-candidate" : ""} ${
+                aimedAction === "tools" ? "is-drop-target" : ""
+              } ${spent("tools") ? "is-drop-unavailable" : ""}`}
               disabled={spent("tools")}
               ref={(node) => {
                 dropTargets.current.tools = node;
@@ -1130,11 +1170,13 @@ export function MainWindow() {
                 <Wrench size={18} />
               )}
               {t("fileTools")}
-            </button>
-            <button
-              className={`home-secondary ${aimedAction === "ocr" ? "is-drop-target" : ""} ${
-                spent("ocr") ? "is-drop-unavailable" : ""
-              }`}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xl"
+              className={`${dropCandidate ? "is-drop-candidate" : ""} ${
+                aimedAction === "ocr" ? "is-drop-target" : ""
+              } ${spent("ocr") ? "is-drop-unavailable" : ""}`}
               disabled={spent("ocr")}
               ref={(node) => {
                 dropTargets.current.ocr = node;
@@ -1143,65 +1185,54 @@ export function MainWindow() {
             >
               {busy === "ocr" ? <LoaderCircle size={18} className="spin" /> : <ScanText size={18} />}
               {t("ocr")}
-            </button>
+            </Button>
           </div>
           <p className="home-drop-hint">
             <MoveRight size={14} />
             {t("homeDropHint")}
           </p>
-        </section>
+        </Surface>
 
         <aside className="home-side">
-          <section className="home-card home-card-recent">
+          <Surface as="section" variant="glass" radius="xl" className="home-card home-card-recent">
             <header className="home-card-head">
               <Clock3 size={18} />
               <h1>{t("recent")}</h1>
-              <span className="home-card-count">
+              <Badge tone="accent" className="home-card-count">
                 {recent.length > 0
                   ? t("itemCount", {
                       count: historyQuery.trim() ? visibleRecent.length : recent.length,
                     })
                   : t("nothingYet")}
-              </span>
+              </Badge>
               {recent.length > 0 ? (
-                <button
-                  className="settings-link home-card-clear"
+                <Button
+                  variant="quiet"
+                  size="xs"
+                  className="home-card-clear"
                   onClick={() => void history.clear().catch(() => undefined)}
                 >
                   {t("clearHistory")}
-                </button>
+                </Button>
               ) : null}
             </header>
             {recent.length > 3 ? (
-              <label className="home-recent-search">
-                <Search size={15} />
-                <input
-                  value={historyQuery}
-                  placeholder={t("searchHistory")}
-                  onChange={(event) => setHistoryQuery(event.target.value)}
-                />
-                {historyQuery ? (
-                  <button
-                    onClick={() => setHistoryQuery("")}
-                    title={t("clearHistory")}
-                    aria-label={t("clearHistory")}
-                  >
-                    <X size={13} />
-                  </button>
-                ) : null}
-              </label>
+              <SearchField
+                className="home-recent-search"
+                value={historyQuery}
+                onChange={setHistoryQuery}
+                placeholder={t("searchHistory")}
+                clearLabel={t("clearHistory")}
+              />
             ) : null}
             {recent.length === 0 ? (
-              <div className="home-empty">
-                <span className="home-empty-glyph" aria-hidden="true">
-                  <ScanLine size={19} />
-                </span>
-                <p>{t("recentEmpty")}</p>
-              </div>
+              <EmptyState className="home-empty" glyph={<ScanLine size={19} />}>
+                {t("recentEmpty")}
+              </EmptyState>
             ) : visibleRecent.length === 0 ? (
-              <div className="home-empty">
-                <p>{t("historyNoMatches", { query: historyQuery.trim() })}</p>
-              </div>
+              <EmptyState className="home-empty">
+                {t("historyNoMatches", { query: historyQuery.trim() })}
+              </EmptyState>
             ) : (
               <ul className="home-recent-list">
                 {visibleRecent.map((item) => (
@@ -1280,7 +1311,8 @@ export function MainWindow() {
                       }, 500);
                     }}
                   >
-                    <button
+                    <Button
+                      variant="plain"
                       className="home-recent-main"
                       onClick={() => void api.openInEditor(item.path)}
                       title={t("open")}
@@ -1292,40 +1324,55 @@ export function MainWindow() {
                           {timeAgo(item.at, t)} · {dirname(item.path)}
                         </small>
                       </span>
-                    </button>
+                    </Button>
                     <span className="home-recent-actions">
-                      <button
-                        title={item.pinned ? t("unpinFromRecent") : t("pinToRecent")}
+                      <IconButton
+                        label={item.pinned ? t("unpinFromRecent") : t("pinToRecent")}
+                        size="xs"
+                        active={item.pinned}
                         aria-pressed={item.pinned}
                         onClick={() =>
                           void history.setPinned(item.path, !item.pinned).catch(() => undefined)
                         }
                       >
                         <Star size={15} fill={item.pinned ? "currentColor" : "none"} />
-                      </button>
-                      <button title={t("sendTo")} onClick={() => setSharePaths([item.path])}>
+                      </IconButton>
+                      <IconButton
+                        label={t("sendTo")}
+                        size="xs"
+                        onClick={() => setSharePaths([item.path])}
+                      >
                         <Send size={15} />
-                      </button>
-                      <button title={t("revealFile")} onClick={() => void api.revealFile(item.path)}>
+                      </IconButton>
+                      <IconButton
+                        label={t("revealFile")}
+                        size="xs"
+                        onClick={() => void api.revealFile(item.path)}
+                      >
                         <FolderSearch size={15} />
-                      </button>
+                      </IconButton>
                       {item.kind === "image" ? (
-                        <button title={t("pin")} onClick={() => void api.pinImage(item.path)}>
+                        <IconButton
+                          label={t("pin")}
+                          size="xs"
+                          onClick={() => void api.pinImage(item.path)}
+                        >
                           <Pin size={15} />
-                        </button>
+                        </IconButton>
                       ) : null}
-                      <button
-                        title={t("forget")}
+                      <IconButton
+                        label={t("forget")}
+                        size="xs"
                         onClick={() => void history.remove(item.path).catch(() => undefined)}
                       >
                         <X size={15} />
-                      </button>
+                      </IconButton>
                     </span>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
+          </Surface>
 
         </aside>
       </main>
@@ -1334,16 +1381,22 @@ export function MainWindow() {
         <div className="home-sheet-backdrop" onClick={() => setSettingsOpen(false)} />
       ) : null}
 
-      <aside className={`home-settings ${settingsOpen ? "is-open" : ""}`}>
+      <Surface
+        as="aside"
+        variant="solid"
+        radius="lg"
+        className={`home-settings ${settingsOpen ? "is-open" : ""}`}
+      >
         <header className="home-settings-head">
-          <button
-            className="home-icon-button home-settings-close"
+          <IconButton
+            label={t("close")}
+            variant="ghost"
+            size="md"
+            className="home-settings-close"
             onClick={() => setSettingsOpen(false)}
-            aria-label={t("close")}
-            title={t("close")}
           >
             <X size={19} />
-          </button>
+          </IconButton>
           <div className="home-settings-heading">
             <h2>
               {settingsTab === "system"
@@ -1356,9 +1409,11 @@ export function MainWindow() {
         </header>
 
         <div className="home-settings-tabs" role="tablist" aria-label={t("settings")}>
-          <button
+          <Button
             id="settings-tab-system"
-            className={`home-settings-tab ${settingsTab === "system" ? "is-active" : ""}`}
+            variant="tab"
+            size="md"
+            active={settingsTab === "system"}
             role="tab"
             aria-selected={settingsTab === "system"}
             aria-controls="settings-panel-system"
@@ -1366,10 +1421,12 @@ export function MainWindow() {
           >
             <Settings2 size={16} />
             {t("systemSettings")}
-          </button>
-          <button
+          </Button>
+          <Button
             id="settings-tab-runtime"
-            className={`home-settings-tab ${settingsTab === "runtime" ? "is-active" : ""}`}
+            variant="tab"
+            size="md"
+            active={settingsTab === "runtime"}
             role="tab"
             aria-selected={settingsTab === "runtime"}
             aria-controls="settings-panel-runtime"
@@ -1377,10 +1434,12 @@ export function MainWindow() {
           >
             <Cpu size={16} />
             {t("runtimeComponents")}
-          </button>
-          <button
+          </Button>
+          <Button
             id="settings-tab-updates"
-            className={`home-settings-tab ${settingsTab === "updates" ? "is-active" : ""}`}
+            variant="tab"
+            size="md"
+            active={settingsTab === "updates"}
             role="tab"
             aria-selected={settingsTab === "updates"}
             aria-controls="settings-panel-updates"
@@ -1388,7 +1447,7 @@ export function MainWindow() {
           >
             <Sparkle size={16} />
             {t("updates")}
-          </button>
+          </Button>
         </div>
 
         <div className="home-settings-body">
@@ -1426,25 +1485,19 @@ export function MainWindow() {
               role="tabpanel"
               aria-labelledby="settings-tab-system"
             >
-              <section className="home-settings-section">
-                <div className="home-section-title">
-                  <FolderCog size={17} />
-                  {t("fileResults")}
-                </div>
-                <div className="home-segment">
-                  <button
-                    className={settings?.fileOutputMode !== "custom" ? "is-active" : ""}
-                    onClick={() => void applySettings(() => api.setFileOutputMode("alongside"))}
-                  >
-                    {t("nextToOriginal")}
-                  </button>
-                  <button
-                    className={settings?.fileOutputMode === "custom" ? "is-active" : ""}
-                    onClick={() => void applySettings(() => api.setFileOutputMode("custom"))}
-                  >
-                    {t("customFolder")}
-                  </button>
-                </div>
+              <Section>
+                <SectionTitle icon={<FolderCog size={17} />}>{t("fileResults")}</SectionTitle>
+                <Segmented
+                  value={settings?.fileOutputMode === "custom" ? "custom" : "alongside"}
+                  options={[
+                    { value: "alongside", label: t("nextToOriginal") },
+                    { value: "custom", label: t("customFolder") },
+                  ]}
+                  onChange={(value) =>
+                    void applySettings(() => api.setFileOutputMode(value))
+                  }
+                  ariaLabel={t("fileResults")}
+                />
                 {settings?.fileOutputMode === "custom" ? (
                   <OutputLocation
                     label={t("fileResults")}
@@ -1457,13 +1510,10 @@ export function MainWindow() {
                     onReset={() => void resetFolder("files")}
                   />
                 ) : null}
-              </section>
+              </Section>
 
-              <section className="home-settings-section">
-                <div className="home-section-title">
-                  <ScanLine size={17} />
-                  {t("screenshots")}
-                </div>
+              <Section>
+                <SectionTitle icon={<ScanLine size={17} />}>{t("screenshots")}</SectionTitle>
                 <OutputLocation
                   label={t("location")}
                   path={settings?.screenshotDir ?? FALLBACK_SETTINGS.screenshotDir}
@@ -1474,13 +1524,10 @@ export function MainWindow() {
                   onReveal={() => void api.revealOutputDirectory("screenshot")}
                   onReset={() => void resetFolder("screenshot")}
                 />
-              </section>
+              </Section>
 
-              <section className="home-settings-section">
-                <div className="home-section-title">
-                  <Circle size={16} />
-                  {t("recordings")}
-                </div>
+              <Section>
+                <SectionTitle icon={<Circle size={16} />}>{t("recordings")}</SectionTitle>
                 <OutputLocation
                   label={t("location")}
                   path={settings?.recordingDir ?? FALLBACK_SETTINGS.recordingDir}
@@ -1491,143 +1538,121 @@ export function MainWindow() {
                   onReveal={() => void api.revealOutputDirectory("recording")}
                   onReset={() => void resetFolder("recording")}
                 />
-              </section>
+              </Section>
 
-              <section className="home-settings-section">
-                <label className="home-toggle-row">
-                  <strong>{t("dragRings")}</strong>
-                  <button
-                    className={`home-toggle ${settings?.dragEnabled ?? true ? "is-on" : ""}`}
-                    onClick={() =>
-                      void applyToggle(
-                        { dragEnabled: !(settings?.dragEnabled ?? true) },
-                        () => api.setDragEnabled(!(settings?.dragEnabled ?? true)),
-                      )
-                    }
-                    aria-pressed={settings?.dragEnabled ?? true}
-                  >
-                    <span />
-                  </button>
-                </label>
-                <label className="home-toggle-row home-toggle-divider">
-                  <strong>{t("shiftDrop")}</strong>
-                  <button
-                    className={`home-toggle ${settings?.shareEnabled ?? true ? "is-on" : ""}`}
-                    onClick={() =>
-                      void applyToggle(
-                        { shareEnabled: !(settings?.shareEnabled ?? true) },
-                        () => api.setShareEnabled(!(settings?.shareEnabled ?? true)),
-                      )
-                    }
-                    aria-pressed={settings?.shareEnabled ?? true}
-                  >
-                    <span />
-                  </button>
-                </label>
-                <label className="home-toggle-row home-toggle-divider">
-                  <strong>{t("autostart")}</strong>
-                  <button
-                    className={`home-toggle ${settings?.autostart ? "is-on" : ""}`}
-                    onClick={() =>
-                      void applyToggle(
-                        { autostart: !(settings?.autostart ?? false) },
-                        () => api.setAutostart(!(settings?.autostart ?? false)),
-                      )
-                    }
-                    aria-pressed={settings?.autostart ?? false}
-                  >
-                    <span />
-                  </button>
-                </label>
-              </section>
+              <Section>
+                <SwitchRow
+                  label={t("dragRings")}
+                  checked={settings?.dragEnabled ?? true}
+                  onChange={(enabled) =>
+                    void applyToggle({ dragEnabled: enabled }, () => api.setDragEnabled(enabled))
+                  }
+                />
+                <SwitchRow
+                  label={t("shiftDrop")}
+                  checked={settings?.shareEnabled ?? true}
+                  onChange={(enabled) =>
+                    void applyToggle({ shareEnabled: enabled }, () => api.setShareEnabled(enabled))
+                  }
+                  divider
+                />
+                <SwitchRow
+                  label={t("autostart")}
+                  checked={settings?.autostart ?? false}
+                  onChange={(enabled) =>
+                    void applyToggle({ autostart: enabled }, () => api.setAutostart(enabled))
+                  }
+                  divider
+                />
+              </Section>
 
-              <section className="home-settings-section">
-                <label className="home-toggle-row">
-                  <strong>{t("showInFinder")}</strong>
-                  <button
-                    className={`home-toggle ${settings?.autoReveal ? "is-on" : ""}`}
-                    onClick={() =>
-                      void applyToggle(
-                        { autoReveal: !(settings?.autoReveal ?? true) },
-                        () => api.setAutoReveal(!(settings?.autoReveal ?? true)),
-                      )
-                    }
-                    aria-pressed={settings?.autoReveal ?? true}
-                  >
-                    <span />
-                  </button>
-                </label>
-              </section>
+              <Section>
+                <SwitchRow
+                  label={t("showInFinder")}
+                  checked={settings?.autoReveal ?? true}
+                  onChange={(enabled) =>
+                    void applyToggle({ autoReveal: enabled }, () => api.setAutoReveal(enabled))
+                  }
+                />
+              </Section>
 
-              <section className="home-settings-section">
-                <div className="home-section-title">
-                  <ShieldCheck size={17} />
-                  {t("accessCheck")}
-                </div>
-                <button className="settings-wide-button" onClick={() => void runAccessCheck()}>
+              <Section>
+                <SectionTitle icon={<ShieldCheck size={17} />}>{t("accessCheck")}</SectionTitle>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  block
+                  className="settings-wide-button"
+                  onClick={() => void runAccessCheck()}
+                >
                   {checking ? (
                     <LoaderCircle size={16} className="spin" />
                   ) : (
                     <RefreshCw size={16} />
                   )}
                   {checking ? t("checking") : t("checkAccess")}
-                </button>
+                </Button>
                 {checks ? (
                   <div className="home-checks">
                     {checks.map((check) => (
-                      <div
+                      <Banner
                         key={check.kind}
-                        className={`home-check ${check.ok ? "is-ok" : "is-bad"}`}
+                        tone={check.ok ? "success" : "danger"}
+                        icon={check.ok ? <Check size={15} /> : <X size={15} />}
+                        compact
+                        className="home-check"
                       >
-                        {check.ok ? <Check size={15} /> : <X size={15} />}
                         <span>
                           <strong>{outputLabel(check.kind)}</strong>
                           <small>{check.ok ? t("accessOk") : t("accessDenied")}</small>
                         </span>
-                      </div>
+                      </Banner>
                     ))}
                   </div>
                 ) : null}
-              </section>
+              </Section>
 
               {IS_MAC ? (
-                <section className="home-settings-section">
-                  <div className="home-section-title">{t("permissions")}</div>
+                <Section>
+                  <SectionTitle>{t("permissions")}</SectionTitle>
                   <div className="home-permission-row">
-                    <button onClick={() => void api.openScreenRecordingSettings()}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void api.openScreenRecordingSettings()}
+                    >
                       <ScanLine size={16} />
                       {t("screenPermission")}
-                    </button>
-                    <button onClick={() => void api.openFilesPermissionSettings()}>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void api.openFilesPermissionSettings()}
+                    >
                       <FolderOpen size={16} />
                       {t("filesPermission")}
-                    </button>
+                    </Button>
                   </div>
-                </section>
+                </Section>
               ) : null}
 
-              <section className="home-settings-section">
-                <div className="home-section-title">{t("language")}</div>
-                <div className="home-segment">
-                  <button
-                    className={lang === "en" ? "is-active" : ""}
-                    onClick={() => void changeLanguage("en")}
-                  >
-                    English
-                  </button>
-                  <button
-                    className={lang === "zh" ? "is-active" : ""}
-                    onClick={() => void changeLanguage("zh")}
-                  >
-                    简体中文
-                  </button>
-                </div>
+              <Section>
+                <SectionTitle>{t("language")}</SectionTitle>
+                <Segmented
+                  value={lang === "zh" ? "zh" : "en"}
+                  options={[
+                    { value: "en", label: "English" },
+                    { value: "zh", label: "简体中文" },
+                  ]}
+                  onChange={(value) => void changeLanguage(value)}
+                  ariaLabel={t("language")}
+                />
                 {languageError ? (
-                  <div className="runtime-error" role="alert">
-                    <span>{languageError}</span>
-                  </div>
+                  <Banner tone="danger" compact className="runtime-error" role="alert">
+                    {languageError}
+                  </Banner>
                 ) : null}
-              </section>
+              </Section>
             </div>
           ) : (
             <div
@@ -1636,88 +1661,113 @@ export function MainWindow() {
               role="tabpanel"
               aria-labelledby="settings-tab-runtime"
             >
-              <section className="home-settings-section">
-                <div className="runtime-section-head">
-                  <div className="home-section-title">
-                    <Cpu size={17} />
-                    {t("runtimeComponents")}
-                  </div>
-                  <div className="runtime-head-actions">
-                    {runtimeInstallable.length > 1 ? (
-                      <button
-                        className="runtime-install runtime-install-all"
-                        onClick={() => void installRuntimeComponents(runtimeInstallable)}
+              <Section>
+                <SectionTitle
+                  icon={<Cpu size={17} />}
+                  actions={
+                    <div className="runtime-head-actions">
+                      {runtimeInstallable.length > 1 ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void installRuntimeComponents(runtimeInstallable)}
+                          disabled={runtimeLoading || runtimeInstalling.length > 0}
+                        >
+                          {runtimeInstalling.length > 0 ? (
+                            <LoaderCircle size={14} className="spin" />
+                          ) : (
+                            <Download size={14} />
+                          )}
+                          {runtimeInstalling.length > 0
+                            ? t("runtimeInstalling")
+                            : t("runtimeInstallAll", { count: runtimeInstallable.length })}
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="quiet"
+                        size="xs"
+                        onClick={() => void refreshRuntime()}
                         disabled={runtimeLoading || runtimeInstalling.length > 0}
                       >
-                        {runtimeInstalling.length > 0 ? (
-                          <LoaderCircle size={14} className="spin" />
-                        ) : (
-                          <Download size={14} />
-                        )}
-                        {runtimeInstalling.length > 0
-                          ? t("runtimeInstalling")
-                          : t("runtimeInstallAll", { count: runtimeInstallable.length })}
-                      </button>
-                    ) : null}
-                    <button
-                      className="settings-link runtime-refresh"
-                      onClick={() => void refreshRuntime()}
-                      disabled={runtimeLoading || runtimeInstalling.length > 0}
-                    >
-                      <RefreshCw size={13} className={runtimeLoading ? "spin" : ""} />
-                      {runtimeLoading ? t("runtimeChecking") : t("runtimeRefresh")}
-                    </button>
-                  </div>
-                </div>
+                        <RefreshCw size={13} className={runtimeLoading ? "spin" : ""} />
+                        {runtimeLoading ? t("runtimeChecking") : t("runtimeRefresh")}
+                      </Button>
+                    </div>
+                  }
+                >
+                  {t("runtimeComponents")}
+                </SectionTitle>
                 <p className="runtime-summary">{t("runtimeSummary")}</p>
                 {runtimeError ? (
-                  <div className="runtime-error" role="alert">
-                    <span>{runtimeError}</span>
-                    {runtimeInstallHelp ? (
-                      <button
-                        className="runtime-error-link"
-                        onClick={() =>
-                          void openUrl(
+                  <Banner
+                    tone="danger"
+                    compact
+                    className="runtime-error"
+                    role="alert"
+                    action={
+                      runtimeInstallHelp ? (
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          onClick={() =>
+                            void openUrl(
+                              runtimeInstallHelp === "homebrew"
+                                ? "https://brew.sh/"
+                                : "https://learn.microsoft.com/windows/package-manager/winget/",
+                            )
+                          }
+                        >
+                          {t(
                             runtimeInstallHelp === "homebrew"
-                              ? "https://brew.sh/"
-                              : "https://learn.microsoft.com/windows/package-manager/winget/",
-                          )
-                        }
-                      >
-                        {t(
-                          runtimeInstallHelp === "homebrew"
-                            ? "runtimeOpenHomebrew"
-                            : "runtimeOpenWinget",
-                        )}
-                      </button>
-                    ) : null}
-                  </div>
+                              ? "runtimeOpenHomebrew"
+                              : "runtimeOpenWinget",
+                          )}
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {runtimeError}
+                  </Banner>
                 ) : null}
                 {runtimeLoading && !runtimeInfo ? (
-                  <div className="runtime-loading">
-                    <LoaderCircle size={16} className="spin" />
+                  <Banner tone="neutral" icon={<LoaderCircle size={16} className="spin" />}>
                     {t("runtimeChecking")}
-                  </div>
+                  </Banner>
                 ) : null}
                 {runtimeGroups.map((group) => (
                   <div className="runtime-group" key={group.id}>
                     <div className="runtime-group-title">{group.label}</div>
                     {group.components.map((component) => (
-                      <div
-                        className={`runtime-component ${component.available ? "is-available" : "is-missing"}`}
+                      <Surface
                         key={component.id}
+                        variant={component.available ? "inset" : "danger"}
+                        radius="md"
+                        className="runtime-component"
                       >
                         <div className="runtime-component-head">
                           <strong>{component.name}</strong>
-                          <span className={`runtime-source is-${component.source}`}>
+                          <Badge
+                            tone={
+                              component.source === "bundled"
+                                ? "accent"
+                                : component.source === "system"
+                                  ? "success"
+                                  : "info"
+                            }
+                            className={`runtime-source is-${component.source}`}
+                          >
                             {t(`runtimeSource_${component.source}`)}
-                          </span>
+                          </Badge>
                         </div>
                         <div className="runtime-component-meta">
-                          <span className="runtime-status">
+                          <Badge
+                            tone={component.available ? "success" : "danger"}
+                            plain
+                            className="runtime-status"
+                          >
                             {component.available ? <Check size={13} /> : <X size={13} />}
                             {component.available ? t("runtimeAvailable") : t("runtimeMissing")}
-                          </span>
+                          </Badge>
                           {component.version ? (
                             <span className="runtime-version" title={component.version}>
                               {component.version}
@@ -1725,14 +1775,16 @@ export function MainWindow() {
                           ) : null}
                         </div>
                         {component.path ? (
-                          <code className="runtime-path" title={component.path}>
+                          <Code className="runtime-path" title={component.path}>
                             {component.path}
-                          </code>
+                          </Code>
                         ) : component.source === "bundled" ? (
                           <span className="runtime-bundled">{t("runtimeBundledInApp")}</span>
                         ) : null}
                         {!component.available && component.installable ? (
-                          <button
+                          <Button
+                            variant="outline"
+                            size="sm"
                             className="runtime-install"
                             onClick={() => void installRuntimeComponents([component])}
                             disabled={runtimeLoading || runtimeInstalling.length > 0}
@@ -1745,17 +1797,17 @@ export function MainWindow() {
                             {runtimeInstalling.includes(component.id)
                               ? t("runtimeInstalling")
                               : t("runtimeInstall")}
-                          </button>
+                          </Button>
                         ) : null}
-                      </div>
+                      </Surface>
                     ))}
                   </div>
                 ))}
-              </section>
+              </Section>
             </div>
           )}
         </div>
-      </aside>
+      </Surface>
 
       {sharePaths ? (
         <SharePanel
@@ -1766,9 +1818,9 @@ export function MainWindow() {
       ) : null}
 
       {toast ? (
-        <div className="main-toast" role="status" aria-live="polite">
+        <Toast className="main-toast" role="status" aria-live="polite">
           {toast}
-        </div>
+        </Toast>
       ) : null}
     </div>
   );

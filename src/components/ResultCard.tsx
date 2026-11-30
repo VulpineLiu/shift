@@ -8,6 +8,7 @@ import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { basename, decodeHexParam, messageFrom } from "../lib/utils";
 import type { CaptureResult } from "../types";
+import { Button, IconButton, ProgressBar, Surface } from "../ui/primitives";
 
 const THUMB_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "tif"];
 
@@ -110,7 +111,9 @@ export function ResultCard() {
   const percent = ttl > 0 ? (remaining / ttl) * 100 : 0;
 
   return (
-    <div
+    <Surface
+      variant="solid"
+      radius="lg"
       className="result-card"
       onMouseEnter={pause}
       onMouseLeave={resume}
@@ -136,25 +139,25 @@ export function ResultCard() {
         {note ? <em>{note}</em> : null}
       </div>
       <div className="result-card-actions">
-        <button title={t("copy")} onClick={() => void copy()}>
+        <IconButton label={t("copy")} size="xs" onClick={() => void copy()}>
           <Copy size={14} />
-        </button>
+        </IconButton>
         {info.kind === "image" ? (
-          <button title={t("pin")} onClick={() => void pin()}>
+          <IconButton label={t("pin")} size="xs" onClick={() => void pin()}>
             <Images size={14} />
-          </button>
+          </IconButton>
         ) : null}
-        <button title={t("sendTo")} onClick={() => void send()}>
+        <IconButton label={t("sendTo")} size="xs" onClick={() => void send()}>
           <Send size={14} />
-        </button>
-        <button title={t("revealFile")} onClick={() => void reveal()}>
+        </IconButton>
+        <IconButton label={t("revealFile")} size="xs" onClick={() => void reveal()}>
           <FolderSearch size={14} />
-        </button>
-        <button className="result-card-open" onClick={() => void open()}>
+        </IconButton>
+        <Button variant="primary" size="xs" className="result-card-open" onClick={() => void open()}>
           {t("edit")}
-        </button>
+        </Button>
       </div>
-      <div className="result-card-fuse" style={{ width: `${percent}%` }} />
-    </div>
+      <ProgressBar value={percent} size="xs" className="result-card-fuse" />
+    </Surface>
   );
 }

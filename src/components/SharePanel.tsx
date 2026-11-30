@@ -2,7 +2,6 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   Apple,
-  Check,
   CircleAlert,
   File as FileIcon,
   GripVertical,
@@ -19,6 +18,16 @@ import { api } from "../lib/api";
 import { parseSharePaths, SHARE_PATHS_TYPE } from "../lib/dragOut";
 import { basename, dirname, formatBytes, messageFrom } from "../lib/utils";
 import type { SharePeer, ShareTransfer } from "../types";
+import {
+  Banner,
+  Button,
+  Checkbox,
+  EmptyState,
+  IconButton,
+  Kbd,
+  ProgressBar,
+  Surface,
+} from "../ui/primitives";
 
 interface SharePanelProps {
   paths: string[];
@@ -197,7 +206,9 @@ export function SharePanel({ paths, onClose, onNotice }: SharePanelProps) {
           if (!closeDisabled) onClose();
         }}
       />
-      <div
+      <Surface
+        variant="solid"
+        radius="xl"
         className="share-panel"
         role="dialog"
         aria-modal="true"
@@ -210,20 +221,20 @@ export function SharePanel({ paths, onClose, onNotice }: SharePanelProps) {
           <div className="share-head-copy">
             <h2>{t("shareTitle")}</h2>
           </div>
-          <button
-            className="home-icon-button"
+          <IconButton
+            label={t("close")}
+            variant="ghost"
+            size="md"
             onClick={() => {
               if (!closeDisabled) onClose();
             }}
-            aria-label={t("close")}
-            title={t("close")}
             disabled={closeDisabled}
           >
             <X size={16} />
-          </button>
+          </IconButton>
         </header>
 
-        <section className="share-files" aria-label={t("shareFiles")}>
+        <Surface variant="inset" radius="md" className="share-files" aria-label={t("shareFiles")}>
           <div className="share-files-head">
             <strong>{t("shareFiles")}</strong>
             <span>{t("shareSelectionCount", {
@@ -231,29 +242,28 @@ export function SharePanel({ paths, onClose, onNotice }: SharePanelProps) {
               total: paths.length,
             })}</span>
             {paths.length > 1 ? (
-              <label className="share-select-all">
-                <input
-                  type="checkbox"
-                  checked={allSelected}
-                  onChange={toggleAll}
-                  disabled={closeDisabled}
-                />
-                <span className="share-checkmark" aria-hidden="true">
-                  {allSelected ? <Check size={10} /> : null}
-                </span>
+              <Checkbox
+                className="share-select-all"
+                checked={allSelected}
+                onChange={toggleAll}
+                disabled={closeDisabled}
+              >
                 {t("shareSelectAll")}
-              </label>
+              </Checkbox>
             ) : null}
           </div>
           <div className="share-file-list" role="group" aria-label={t("shareFiles")}>
             {paths.map((path) => {
               const checked = selectedPaths.includes(path);
               return (
-                <label
+                <Checkbox
                   key={path}
                   className={`share-file-row ${checked ? "is-checked" : ""}`}
                   title={path}
                   draggable={!closeDisabled}
+                  checked={checked}
+                  onChange={() => togglePath(path)}
+                  disabled={closeDisabled}
                   onDragStart={(event) => {
                     const files = checked ? selectedPaths : [path];
                     event.dataTransfer.effectAllowed = "copy";
@@ -263,43 +273,36 @@ export function SharePanel({ paths, onClose, onNotice }: SharePanelProps) {
                     );
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => togglePath(path)}
-                    disabled={closeDisabled}
-                  />
-                  <span className="share-checkmark" aria-hidden="true">
-                    {checked ? <Check size={10} /> : null}
-                  </span>
                   <FileIcon size={13} />
                   <span className="share-file-copy">
                     <strong>{basename(path)}</strong>
                     <small>{dirname(path)}</small>
                   </span>
                   <GripVertical className="share-file-grip" size={13} aria-hidden="true" />
-                </label>
+                </Checkbox>
               );
             })}
           </div>
-        </section>
+        </Surface>
 
         {peers.length === 0 ? (
-          <div className="share-empty">
-            <span className="share-empty-glyph">
-              {searching ? <LoaderCircle size={17} className="spin" /> : <Radar size={17} />}
-            </span>
-            <strong>{searching ? t("shareSearching") : t("shareNoPeers")}</strong>
-          </div>
+          <EmptyState
+            className="share-empty"
+            glyph={searching ? <LoaderCircle size={17} className="spin" /> : <Radar size={17} />}
+            title={searching ? t("shareSearching") : t("shareNoPeers")}
+          />
         ) : (
           <div className="share-grid">
             {peers.map((peer) => {
               const active = busyPeer === peer.id;
               const dropTarget = dragOverPeer === peer.id;
               return (
-                <button
+                <Button
                   key={peer.id}
-                  className={`share-peer ${active ? "is-active" : ""} ${dropTarget ? "is-drop-target" : ""}`}
+                  variant="card"
+                  size="lg"
+                  active={active}
+                  className={`share-peer ${dropTarget ? "is-drop-target" : ""}`}
                   onClick={() => void send(peer)}
                   disabled={selectedPaths.length === 0 || (closeDisabled && !active)}
                   title={peer.address}
@@ -334,28 +337,26 @@ export function SharePanel({ paths, onClose, onNotice }: SharePanelProps) {
                   <span className="share-peer-meta">
                     {t(PLATFORM_LABEL[peer.platform] ?? "shareLinux")}
                   </span>
-                </button>
+                </Button>
               );
             })}
           </div>
         )}
 
         {waitingFor ? (
-          <div className="share-progress">
+          <Surface variant="inset" radius="md" className="share-progress">
             <div className="share-progress-head">
               <span className="share-progress-wait">
                 <LoaderCircle size={12} className="spin" />
                 {t("shareWaiting", { peer: waitingFor })}
               </span>
             </div>
-            <div className="share-bar is-indeterminate">
-              <span />
-            </div>
-          </div>
+            <ProgressBar indeterminate className="share-bar" />
+          </Surface>
         ) : null}
 
         {sending && progress && !waitingFor ? (
-          <div className="share-progress">
+          <Surface variant="inset" radius="md" className="share-progress">
             <div className="share-progress-head">
               <span>
                 {t("shareSendingTo", {
@@ -367,32 +368,36 @@ export function SharePanel({ paths, onClose, onNotice }: SharePanelProps) {
                 {formatBytes(progress.sent)} / {formatBytes(progress.total)}
               </small>
             </div>
-            <div className="share-bar">
-              <span style={{ width: `${(ratio * 100).toFixed(1)}%` }} />
-            </div>
-          </div>
+            <ProgressBar value={ratio * 100} className="share-bar" />
+          </Surface>
         ) : null}
 
         {failure ? (
-          <div className="share-error" role="alert">
-            <CircleAlert size={13} />
+          <Banner
+            tone="danger"
+            icon={<CircleAlert size={13} />}
+            inline
+            className="share-error"
+            role="alert"
+          >
             {failure}
-          </div>
+          </Banner>
         ) : null}
 
         <footer className="share-foot">
-          <button
-            className="share-reshow"
+          <Button
+            variant="outline"
+            size="xs"
             onClick={searchAgain}
             disabled={closeDisabled}
             title={t("shareRefresh")}
           >
             <RefreshCw size={12} className={searching ? "spin" : ""} />
             {searching ? t("shareSearching") : t("shareRefresh")}
-          </button>
-          <kbd>Esc</kbd>
+          </Button>
+          <Kbd>Esc</Kbd>
         </footer>
-      </div>
+      </Surface>
     </>
   );
 }

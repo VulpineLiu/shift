@@ -12,6 +12,7 @@ import {
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import type { HotkeyStatus, RuntimeInfo, WriteCheck } from "../types";
+import { Badge, Button, Code, Surface } from "../ui/primitives";
 
 type State = "checking" | "ok" | "problem" | "unknown";
 
@@ -162,16 +163,16 @@ export function SetupPanel({
 
   return (
     <div className="setup-scrim" role="dialog" aria-modal="true" aria-label={t("setupTitle")}>
-      <div className="setup-card">
+      <Surface variant="solid" radius="lg" className="setup-card">
         <header className="setup-head">
           <div>
             <h2>{t("setupTitle")}</h2>
             <p>{t("setupIntro")}</p>
           </div>
-          <button className="setup-refresh" onClick={() => void refresh()}>
+          <Button variant="outline" size="xs" onClick={() => void refresh()}>
             <RefreshCw size={13} />
             {t("setupRecheck")}
-          </button>
+          </Button>
         </header>
 
         <ul className="setup-list">
@@ -194,12 +195,21 @@ export function SetupPanel({
                     )}
                   </small>
                   {row.action ? (
-                    <button className="settings-link" onClick={row.action.run}>
+                    <Button variant="quiet" size="xs" onClick={row.action.run}>
                       {row.action.label}
-                    </button>
+                    </Button>
                   ) : null}
                 </span>
-                <span className={`setup-state is-${row.state}`}>
+                <Badge
+                  tone={
+                    row.state === "ok"
+                      ? "success"
+                      : row.state === "problem"
+                        ? "danger"
+                        : "neutral"
+                  }
+                  className="setup-state"
+                >
                   {row.state === "ok" ? (
                     <Check size={16} />
                   ) : row.state === "problem" ? (
@@ -212,7 +222,7 @@ export function SetupPanel({
                         ? "setupStateProblem"
                         : "setupStateUnknown",
                   )}
-                </span>
+                </Badge>
               </li>
             );
           })}
@@ -221,18 +231,18 @@ export function SetupPanel({
         {checks ? (
           <div className="setup-paths">
             {checks.map((check) => (
-              <code key={check.kind}>{check.path}</code>
+              <Code key={check.kind}>{check.path}</Code>
             ))}
           </div>
         ) : null}
 
         <footer className="setup-foot">
           <span>{t("setupFootnote")}</span>
-          <button className="runtime-install" onClick={onDone}>
+          <Button variant="outline" size="sm" onClick={onDone}>
             {t("setupStart")}
-          </button>
+          </Button>
         </footer>
-      </div>
+      </Surface>
     </div>
   );
 }

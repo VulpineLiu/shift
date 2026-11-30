@@ -13,6 +13,17 @@ import {
 import { useI18n } from "../i18n";
 import { useUpdateFlow } from "../lib/useUpdate";
 import { formatBytes } from "../lib/utils";
+import {
+  Badge,
+  Banner,
+  Button,
+  Code,
+  ProgressBar,
+  Section,
+  SectionTitle,
+  Surface,
+  SwitchRow,
+} from "../ui/primitives";
 
 interface Props {
   /** Raw URL of the manifest, so the panel can name the feed it just queried. */
@@ -72,7 +83,7 @@ export function UpdatePanel({ feedUrl, autoCheck, onAutoCheckChange, system }: P
   const failed = status?.state === "error" || status?.state === "unavailable";
 
   return (
-    <section className="home-settings-section">
+    <Section>
       {/* The two facts an update answer has to be read against come first: which
           machine and which Shift version is asking, then where updates come from.
           Both precede the Updates heading so a screenshot of this panel already
@@ -84,11 +95,11 @@ export function UpdatePanel({ feedUrl, autoCheck, onAutoCheckChange, system }: P
           {system ? (
             <span className="update-system-host">
               <strong>{system.osVersion || system.platform}</strong>
-              <small>{architectureLabel(system.architecture)}</small>
+              <Badge>{architectureLabel(system.architecture)}</Badge>
               <em>Shift {system.appVersion}</em>
             </span>
           ) : (
-            <span className="update-system-pending">{t("updateSystemPending")}</span>
+            <Badge className="update-system-pending">{t("updateSystemPending")}</Badge>
           )}
         </div>
         <div className="update-meta-line">
@@ -97,29 +108,35 @@ export function UpdatePanel({ feedUrl, autoCheck, onAutoCheckChange, system }: P
           {/* Only a status backed by a manifest may claim anything about trust: an
               errored check has no manifest to have verified. */}
           {status && status.state !== "error" ? (
-            <span className={`update-trust is-${status.signed ? "signed" : "unsigned"}`}>
+            <Badge
+              tone={status.signed ? "success" : "neutral"}
+              plain
+              className="update-trust"
+            >
               <ShieldCheck size={13} />
               {t(status.signed ? "updateSigned" : "updateUnsigned")}
-            </span>
+            </Badge>
           ) : null}
-          <code title={feedUrl}>{feedUrl || t("updateFeedNone")}</code>
+          <Code title={feedUrl}>{feedUrl || t("updateFeedNone")}</Code>
         </div>
       </div>
 
-      <div className="runtime-section-head">
-        <div className="home-section-title">
-          <Sparkle size={17} />
-          {t("updates")}
-        </div>
-        <button
-          className="settings-link runtime-refresh"
-          onClick={() => void check()}
-          disabled={checking || downloading}
-        >
-          <RefreshCw size={13} className={checking ? "spin" : ""} />
-          {checking ? t("updateChecking") : t("updateCheckNow")}
-        </button>
-      </div>
+      <SectionTitle
+        icon={<Sparkle size={17} />}
+        actions={
+          <Button
+            variant="quiet"
+            size="xs"
+            onClick={() => void check()}
+            disabled={checking || downloading}
+          >
+            <RefreshCw size={13} className={checking ? "spin" : ""} />
+            {checking ? t("updateChecking") : t("updateCheckNow")}
+          </Button>
+        }
+      >
+        {t("updates")}
+      </SectionTitle>
 
       <div className="update-status-row">
         <span className={`update-state is-${status?.state ?? "idle"}`}>
@@ -137,10 +154,10 @@ export function UpdatePanel({ feedUrl, autoCheck, onAutoCheckChange, system }: P
         </span>
         {available && status ? (
           <span className="update-arrow">
-            <span className="update-new">
+            <Badge tone="success" className="update-new">
               <Sparkle size={13} />
               {status.availableVersion}
-            </span>
+            </Badge>
             <small>{status.date}</small>
           </span>
         ) : null}
@@ -149,96 +166,94 @@ export function UpdatePanel({ feedUrl, autoCheck, onAutoCheckChange, system }: P
       {status?.notes ? <p className="update-notes">{status.notes}</p> : null}
 
       {status?.fileName ? (
-        <div className="update-artifact">
+        <Surface variant="inset" radius="md" className="update-artifact">
           <PackageOpen size={15} />
           <span className="update-artifact-name" title={status.fileName}>
             {status.fileName}
           </span>
           <span className="update-artifact-size">{formatBytes(status.size)}</span>
-        </div>
+        </Surface>
       ) : null}
 
       {percent !== null ? (
-        <div
+        <ProgressBar
+          value={percent}
+          tone="success"
+          size="lg"
           className="update-progress"
-          role="progressbar"
-          aria-valuenow={percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div className="update-progress-fill" style={{ width: `${percent}%` }} />
-          <span>
-            {progress ? `${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}` : ""}
-          </span>
-        </div>
+          label={
+            progress ? `${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}` : ""
+          }
+        />
       ) : null}
 
       {status?.sha256 ? (
-        <code className="update-hash" title={status.sha256}>
+        <Code className="update-hash" title={status.sha256}>
           <ShieldCheck size={13} />
           SHA256 {verified ? status.sha256 : `${status.sha256.slice(0, 16)}…`}
-        </code>
+        </Code>
       ) : null}
 
       {status?.message && (failed || verified) ? (
-        <div
-          className={`runtime-error ${verified ? "is-ok" : ""}`}
+        <Banner
+          tone={verified ? "success" : "danger"}
+          icon={verified ? <ShieldCheck size={15} /> : undefined}
+          compact
+          className="runtime-error"
           role={verified ? "status" : "alert"}
         >
-          <span>{verified ? t("updateVerified") : status.message}</span>
-        </div>
+          {verified ? t("updateVerified") : status.message}
+        </Banner>
       ) : null}
 
       {/* An install that could not run leaves the verified download in place, so it
           is reported beside the button instead of rewriting the status. */}
       {installError ? (
-        <div className="runtime-error" role="alert">
-          <span>{installError}</span>
-        </div>
+        <Banner tone="danger" compact className="runtime-error" role="alert">
+          {installError}
+        </Banner>
       ) : null}
 
       <div className="update-actions">
         {available && !verified ? (
-          <button
-            className="update-action is-commit"
+          <Button
+            variant="primary"
+            size="md"
             onClick={() => void download()}
             disabled={downloading}
           >
             {downloading ? <LoaderCircle size={15} className="spin" /> : <Download size={15} />}
             {downloading ? t("updateDownloading") : t("updateDownload")}
-          </button>
+          </Button>
         ) : null}
         {verified ? (
-          <button
-            className="update-action is-commit"
+          <Button
+            variant="primary"
+            size="md"
             onClick={() => void install()}
             disabled={installing}
           >
             {installing ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
             {installing ? t("updateInstalling") : t("updateInstall")}
-          </button>
+          </Button>
         ) : null}
         {/* An install is a countdown to this process exiting, so the row drops the
             choice that only resets what is already decided. */}
         {verified && !installing ? (
-          <button className="update-action" onClick={() => void clear()}>
+          <Button variant="secondary" size="md" onClick={() => void clear()}>
             <X size={15} />
             {t("updateDiscard")}
-          </button>
+          </Button>
         ) : null}
       </div>
 
-      <label className="home-toggle-row home-toggle-divider">
-        <strong>{t("updateAutoCheck")}</strong>
-        <button
-          className={`home-toggle ${autoCheck ? "is-on" : ""}`}
-          onClick={() => onAutoCheckChange(!autoCheck)}
-          aria-pressed={autoCheck}
-        >
-          <span />
-        </button>
-      </label>
+      <SwitchRow
+        label={t("updateAutoCheck")}
+        checked={autoCheck}
+        onChange={onAutoCheckChange}
+        divider
+      />
       <p className="runtime-summary">{t("updateBody")}</p>
-    </section>
+    </Section>
   );
 }

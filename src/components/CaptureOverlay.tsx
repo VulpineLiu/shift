@@ -7,6 +7,7 @@ import { api } from "../lib/api";
 import { messageFrom, normalizeSelection } from "../lib/utils";
 import { FEEDBACK } from "../lib/feedback";
 import type { CaptureSession, RecordingCapabilities } from "../types";
+import { Button, IconButton, Kbd, Surface, Toolbar } from "../ui/primitives";
 
 interface Point {
   x: number;
@@ -216,8 +217,9 @@ export function CaptureOverlay() {
               {Math.max(0, Math.round(selection.width))} × {Math.max(0, Math.round(selection.height))}
             </div>
           </div>
-          <div
+          <Toolbar
             ref={toolbarRef}
+            tone="dark"
             className="capture-toolbar"
             style={{ top: toolbarTop, left: toolbarLeft }}
             onPointerDown={(event) => event.stopPropagation()}
@@ -226,17 +228,21 @@ export function CaptureOverlay() {
             {session.mode === "recording" ? (
               <>
                 {capabilities.audio ? (
-                  <button
-                    className={`capture-tool ${audio ? "is-selected" : ""}`}
+                  <IconButton
+                    label={t("audio")}
+                    variant="toolbar"
+                    size="md"
+                    active={audio}
                     onClick={() => setAudio((value) => !value)}
-                    title={t("audio")}
                   >
                     {audio ? <Mic size={17} /> : <MicOff size={17} />}
-                  </button>
+                  </IconButton>
                 ) : null}
                 {capabilities.fps ? (
-                  <button
-                    className="capture-tool capture-fps"
+                  <Button
+                    variant="toolbar"
+                    size="md"
+                    className="capture-fps"
                     onClick={() =>
                       setFps(
                         FRAME_RATES[
@@ -248,42 +254,49 @@ export function CaptureOverlay() {
                   >
                     <Gauge size={15} />
                     {fps}
-                  </button>
+                  </Button>
                 ) : null}
-                <button className="capture-tool capture-record" onClick={() => void confirm()}>
+                <Button variant="toolbar-danger" size="md" onClick={() => void confirm()}>
                   <Square size={14} fill="currentColor" />
                   {t("startRecording")}
-                </button>
+                </Button>
               </>
             ) : (
-              <button className="capture-tool capture-confirm" onClick={() => void confirm()}>
+              <Button variant="toolbar-primary" size="md" onClick={() => void confirm()}>
                 <Check size={18} strokeWidth={2.4} />
                 {t("confirm")}
-              </button>
+              </Button>
             )}
-            <button className="capture-tool" onClick={() => void cancel()} title={t("cancel")}>
+            <IconButton
+              label={t("cancel")}
+              variant="toolbar"
+              size="md"
+              onClick={() => void cancel()}
+            >
               <X size={17} />
-            </button>
-          </div>
+            </IconButton>
+          </Toolbar>
         </>
       ) : (
-        <div className="capture-start-hint">
+        <Surface variant="dark" radius="lg" className="capture-start-hint">
           <span className="capture-icon">
             {session.mode === "recording" ? <ScanLine size={22} /> : <ScanLine size={22} />}
           </span>
           <div>
             <strong>{t("dragSelect")}</strong>
           </div>
-          <kbd>ESC</kbd>
-        </div>
+          <Kbd tone="dark">ESC</Kbd>
+        </Surface>
       )}
       {busy ? (
-        <div className="capture-processing" role="status" aria-live="polite">
+        <Surface variant="dark" radius="md" className="capture-processing" role="status" aria-live="polite">
           <LoaderCircle size={20} className="spin" />
           {status || t("processing")}
-        </div>
+        </Surface>
       ) : status ? (
-        <div className="capture-status" role="status" aria-live="polite">{status}</div>
+        <Surface variant="dark" radius="md" className="capture-status" role="status" aria-live="polite">
+          {status}
+        </Surface>
       ) : null}
     </div>
   );

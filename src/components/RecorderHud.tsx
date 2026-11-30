@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { formatDuration, messageFrom } from "../lib/utils";
 import type { RecordingInfo } from "../types";
+import { Button } from "../ui/primitives";
 
 export function RecorderHud() {
   const { t } = useI18n();
@@ -63,10 +64,16 @@ export function RecorderHud() {
           {error || t("record")}
         </span>
       </div>
-      <button type="button" className="recorder-stop" onClick={() => void stop()} disabled={stopping}>
+      <Button
+        variant="danger"
+        size="sm"
+        className="recorder-stop"
+        onClick={() => void stop()}
+        disabled={stopping}
+      >
         {stopping ? <LoaderCircle size={15} className="spin" /> : <Square size={14} fill="currentColor" />}
         {stopping ? t("processing") : t("stopRecording")}
-      </button>
+      </Button>
     </div>
   );
 }

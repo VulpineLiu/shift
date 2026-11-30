@@ -24,6 +24,14 @@ import { basename, dirname, extensionOf, IS_MAC, messageFrom } from "../lib/util
 import { history } from "../lib/history";
 import type { EditorInfo } from "../types";
 import { ImageAnnotator } from "./ImageAnnotator";
+import {
+  Button,
+  IconButton,
+  ProgressBar,
+  Textarea,
+  Toast,
+  Toolbar,
+} from "../ui/primitives";
 
 export function Editor() {
   const { t } = useI18n();
@@ -141,7 +149,7 @@ export function Editor() {
     setOcrRunning(true);
     setOcrText("");
     setOcrProgress(0);
-      setOcrFailed(false);
+    setOcrFailed(false);
     setOcrStatus(t("ocrRunning"));
     try {
       const source = isTauri() ? convertFileSrc(current.path) : current.path;
@@ -198,55 +206,72 @@ export function Editor() {
         <div className="editor-title" data-tauri-drag-region>
           {name}
         </div>
-        <button
-          className="home-icon-button editor-close"
+        <IconButton
+          label={t("close")}
+          variant="ghost"
+          size="md"
+          className="editor-close"
           onClick={() => void api.closeEditor()}
-          aria-label={t("close")}
-          title={t("close")}
         >
           <X size={16} />
-        </button>
+        </IconButton>
       </header>
 
-      <div className="editor-toolbar">
+      <Toolbar tone="light" variant="bar">
         <div className="editor-tool-group">
-          <button className="editor-button" onClick={() => void copy()}>
+          <Button variant="secondary" size="sm" onClick={() => void copy()}>
             <Copy size={16} />
             {t("copy")}
-          </button>
-          <button className="editor-button" onClick={() => void saveAs()}>
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => void saveAs()}>
             <Clipboard size={16} />
             {t("saveAs")}
-          </button>
+          </Button>
           {session.kind === "image" ? (
-            <button className={`editor-button ${ocrOpen ? "is-active" : ""}`} onClick={() => void runOcr()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              active={ocrOpen}
+              onClick={() => void runOcr()}
+            >
               <ScanText size={16} />
               {t("ocr")}
-            </button>
+            </Button>
           ) : null}
           {session.kind === "image" ? (
-            <button
-              className="editor-button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => void pinToScreen()}
               disabled={pinBusy}
             >
               {pinBusy ? <LoaderCircle size={16} className="spin" /> : <Pin size={16} />}
               {t("pin")}
-            </button>
+            </Button>
           ) : null}
         </div>
         <div className="editor-tool-group">
           <span className="editor-path" title={session.path}>
             {dirname(session.path)}
           </span>
-          <button className="editor-icon" title={t("open")} onClick={() => void api.openFile(session.path)}>
+          <IconButton
+            label={t("open")}
+            variant="ghost"
+            size="sm"
+            onClick={() => void api.openFile(session.path)}
+          >
             <ExternalLink size={16} />
-          </button>
-          <button className="editor-icon" title={t("revealFile")} onClick={() => void api.revealFile(session.path)}>
+          </IconButton>
+          <IconButton
+            label={t("revealFile")}
+            variant="ghost"
+            size="sm"
+            onClick={() => void api.revealFile(session.path)}
+          >
             <FolderOpen size={16} />
-          </button>
+          </IconButton>
         </div>
-      </div>
+      </Toolbar>
 
       <main className={`editor-main ${ocrOpen ? "has-ocr" : ""}`}>
         <section className="editor-canvas">
@@ -271,7 +296,9 @@ export function Editor() {
             <div className="editor-file-fallback">
               <FileText size={54} strokeWidth={1.4} />
               <strong>{name}</strong>
-              <button onClick={() => void api.openFile(session.path)}>{t("open")}</button>
+              <Button variant="inverse" size="sm" onClick={() => void api.openFile(session.path)}>
+                {t("open")}
+              </Button>
             </div>
           )}
         </section>
@@ -283,14 +310,14 @@ export function Editor() {
                 <span className="ocr-eyebrow">{t("ocr")}</span>
                 <h2>{t("ocrTitle")}</h2>
               </div>
-              <button
-                className="editor-icon"
+              <IconButton
+                label={t("close")}
+                variant="ghost"
+                size="sm"
                 onClick={() => setOcrOpen(false)}
-                aria-label={t("close")}
-                title={t("close")}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             {ocrRunning ? (
               <div className="ocr-progress">
@@ -299,41 +326,45 @@ export function Editor() {
                   <span>{ocrStatus}</span>
                   <b>{Math.round(ocrProgress * 100)}%</b>
                 </div>
-                <div className="ocr-progress-bar">
-                  <span style={{ width: `${Math.max(4, ocrProgress * 100)}%` }} />
-                </div>
+                <ProgressBar value={Math.max(4, ocrProgress * 100)} size="sm" />
               </div>
             ) : null}
-            <textarea
-              className="ocr-output"
+            <Textarea
+              className="ocr-output ui-textarea--mono"
               value={ocrText}
               onChange={(event) => setOcrText(event.target.value)}
               placeholder={t(ocrFailed ? "ocrNothing" : "ocrEmpty")}
               spellCheck={false}
             />
             <div className="ocr-actions">
-              <button className="editor-primary" onClick={() => void writeText(ocrText).then(() => flashNotice(t("copyText")))}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void writeText(ocrText).then(() => flashNotice(t("copyText")))}
+              >
                 <Copy size={15} />
                 {t("copyText")}
-              </button>
-              <button className="editor-secondary" onClick={() => void runOcr()}>
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => void runOcr()}>
                 <ScanText size={15} />
                 {t("extractText")}
-              </button>
+              </Button>
             </div>
           </aside>
         ) : null}
       </main>
 
       {copied ? (
-        <div
-          className={`editor-toast ${copiedIsError ? "is-error" : ""}`}
+        <Toast
+          tone={copiedIsError ? "error" : "neutral"}
+          size="sm"
+          className="editor-toast"
           role={copiedIsError ? "alert" : "status"}
           aria-live="polite"
         >
           {copiedIsError ? <CircleAlert size={15} /> : <Check size={15} />}
           {copied}
-        </div>
+        </Toast>
       ) : null}
     </div>
   );
