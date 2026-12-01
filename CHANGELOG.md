@@ -14,9 +14,9 @@ itself.
 
 ### Fixed
 
-- The Linux build of the test suite compiles again: the recording path now
-  resolves the capture region and output file before the Wayland branch uses
-  them.
+- The Linux build compiles again: the recording path resolves the capture
+  region and output file before the Wayland branch uses them, and the
+  wf-recorder command receives the output as a path instead of a string.
 - The Windows history-import test builds its fixture with `serde_json` instead
   of pasting a path into a raw JSON string, so a path containing backslashes
   no longer fails to parse.

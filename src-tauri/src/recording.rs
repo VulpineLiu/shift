@@ -188,7 +188,7 @@ fn start_process(
                 if let Some(recorder) = crate::files::resolve_tool("wf-recorder") {
                     let geometry = x11_geometry(&region);
                     let mut wayland = crate::process::command(recorder);
-                    wayland.args(["-f", &output, "-g", &geometry]);
+                    wayland.arg("-f").arg(&output).args(["-g", &geometry]);
                     if let Some(fps) = options.fps {
                         wayland.args(["-r", &fps.to_string()]);
                     }
