@@ -10,6 +10,19 @@ repository, not in the source tree. See [`docs/INSTALL.md`](docs/INSTALL.md)
 for installation and [`docs/RELEASE.md`](docs/RELEASE.md) for the channel
 itself.
 
+## 0.1.16 — 2026-12-01
+
+### Fixed
+
+- The Linux build of the test suite compiles again: the recording path now
+  resolves the capture region and output file before the Wayland branch uses
+  them.
+- The Windows history-import test builds its fixture with `serde_json` instead
+  of pasting a path into a raw JSON string, so a path containing backslashes
+  no longer fails to parse.
+- The Recent list's main row keeps its layout after the component-library
+  move, and long runtime-component paths ellipsize instead of overflowing.
+
 ## 0.1.15 — 2026-11-30
 
 ### Changed

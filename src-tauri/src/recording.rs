@@ -177,6 +177,8 @@ fn start_process(
     {
         // No audio input is wired into the ffmpeg grab yet; see `capabilities`.
         let _ = options.audio;
+        let region = physical_region(app, state, rect)?;
+        let output = output_path(app, "mp4")?;
         #[cfg(target_os = "linux")]
         {
             // Under Wayland there is no root window to grab, so ffmpeg's x11grab would
@@ -202,8 +204,6 @@ fn start_process(
         }
         let ffmpeg = crate::files::resolve_tool("ffmpeg")
             .ok_or_else(|| "Screen recording needs ffmpeg on Windows and Linux.".to_string())?;
-        let region = physical_region(app, state, rect)?;
-        let output = output_path(app, "mp4")?;
         let mut command = crate::process::command(ffmpeg);
         let size = format!(
             "{}x{}",

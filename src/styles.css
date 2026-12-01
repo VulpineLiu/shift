@@ -1451,16 +1451,6 @@ body[data-view="editor"] {
   box-shadow: inset 0 0 0 1px rgba(96, 60, 39, 0.05);
 }
 
-.home-recent-main {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  padding: 7px;
-}
-
 .home-recent-actions {
   flex: none;
   display: flex;
@@ -2752,7 +2742,21 @@ body[data-view="radial"] .share-backdrop {
 }
 
 .home-recent-search {
+  flex: none;
   margin-top: 12px;
+}
+
+.home-recent-main {
+  display: flex;
+  flex: 1 1 0%;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  width: auto;
+  padding: 7px;
+  border: 0;
+  text-align: left;
 }
 
 .settings-output-actions .ui-button {
@@ -2802,10 +2806,13 @@ body[data-view="radial"] .share-backdrop {
 }
 
 .runtime-path.ui-code {
-  display: flex;
+  display: block;
   width: 100%;
   margin-top: 7px;
   padding: 6px 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-family: var(--ui-font-mono);
   font-size: var(--ui-text-3xs);
 }
@@ -2822,6 +2829,16 @@ body[data-view="radial"] .share-backdrop {
   display: flex;
   min-width: 0;
   align-items: center;
+  gap: 6px;
+  cursor: grab;
+}
+
+.share-file-row.ui-checkbox:active {
+  cursor: grabbing;
+}
+
+.share-file-row.ui-checkbox:has(input:disabled) {
+  cursor: default;
 }
 
 .share-file-row {
@@ -2876,8 +2893,12 @@ body[data-view="radial"] .share-backdrop {
 }
 
 .update-artifact.ui-surface {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin-top: 12px;
   padding: 8px 10px;
+  font-size: var(--ui-text-2xs);
 }
 
 .update-progress.ui-progress {
@@ -2889,6 +2910,7 @@ body[data-view="radial"] .share-backdrop {
   margin-top: 10px;
   padding: 0;
   background: transparent;
+  word-break: break-all;
 }
 
 .update-actions .ui-button {
@@ -2899,6 +2921,31 @@ body[data-view="radial"] .share-backdrop {
   position: absolute;
   top: 36px;
   right: 36px;
+}
+
+.radial-label.ui-button {
+  padding: 2px;
+  border: 0;
+  color: #2d1a11;
+  transform: translate(-50%, -50%);
+}
+
+.radial-label.ui-button:hover:not(:disabled),
+.radial-label.ui-button:active:not(:disabled) {
+  color: #2d1a11;
+  transform: translate(-50%, -50%);
+}
+
+.radial-label.ui-button.is-active,
+.radial-label.ui-button.is-active:hover:not(:disabled),
+.radial-label.ui-button.is-active:active:not(:disabled) {
+  color: #24120a;
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+.ocr-output.ui-textarea {
+  min-height: 0;
+  resize: none;
 }
 
 .main-toast.ui-toast {

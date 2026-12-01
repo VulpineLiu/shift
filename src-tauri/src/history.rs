@@ -273,7 +273,10 @@ mod tests {
         // What 0.1.0 kept in localStorage: a path, a kind it guessed, and a
         // timestamp. No pin, since that column did not exist yet.
         let here = real_path();
-        let json = format!(r#"[{{"path":"{here}","kind":"image","at":1730000000000}}]"#);
+        let json = serde_json::json!([
+            { "path": here, "kind": "image", "at": 1_730_000_000_000u64 }
+        ])
+        .to_string();
         let legacy: Vec<HistoryEntry> = serde_json::from_str(&json).unwrap();
         assert_eq!(legacy.len(), 1);
         assert!(!legacy[0].pinned);
