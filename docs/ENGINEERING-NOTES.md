@@ -315,9 +315,11 @@ responder 停在 tao 自己的 `TaoView` 上，所以页面收不到任何按键
 
 - `WebviewWindow::set_focus()` 只做 `makeKeyAndOrderFront` 加激活应用
   （tao `platform_impl/macos/window.rs` 的 `set_focus`），不会动 first responder。
-- wry 在创建 webview 时调用过一次 `makeFirstResponder(webview)`，但之后每次
-  `set_simple_fullscreen` 都会经 `toggle_style_mask` 再调
+- wry 在创建 webview 时调用过一次 `makeFirstResponder(webview)`，但旧实现中的
+  `set_simple_fullscreen` 会经 `toggle_style_mask` 再调
   `makeFirstResponder(ns_view)`（tao `util/mod.rs`）把它抢回去；窗口重新显示同样会丢。
+  macOS overlay 已移除 `set_simple_fullscreen`，改用原生窗口 frame、层级和
+  collection behavior，避免改变整个应用的 presentation options。
 
 因此**只要窗口被显示过一次，就必须再显式把键盘交给页面**。等价验证：在真实进程里执行
 `makeFirstResponder(WryWebView)` 之后，同一个 `ESC` 立刻被页面收到。
@@ -327,8 +329,9 @@ responder 停在 tao 自己的 `TaoView` 上，所以页面收不到任何按键
 | 约束 | 原因 |
 | --- | --- |
 | 显示 overlay / 圆环后必须调用 `crate::focus_page` | 只有 `Webview::set_focus`（`makeFirstResponder`）能让页面收到 `ESC`/`Enter`；`WebviewWindow::set_focus` 不够。 |
-| 采集前记住哪些 Shift 窗口是可见的，结束时按名单恢复 | 之前无条件 `show` 主窗口：面板开着会被截图吃掉，面板本来关着又会被凭空打开。 |
-| 录制期间不能恢复面板，`recording::stop` 才恢复 | 恢复出来的窗口会出现在被录制的区域里。 |
+| 采集/录制时不得隐藏、排除或抬升 Shift 窗口 | 面板是普通桌面窗口：覆盖层永远在最上层，冻结画面/录像按屏幕原样包含面板，选区盖住它就截到它。 |
+| 采集前只记录哪些 Shift 窗口是可见的，结束时只用来归还焦点 | 窗口本身不隐藏也不 `show`：面板开着不会被吃掉，面板本来关着也不会被凭空打开。 |
+| 录制期间 `restore_windows` 不归还焦点，`recording::stop` 才归还 | HUD 还挂着就说明录制没结束。 |
 | `restore_windows` 用 recorder HUD 判断是否在录制，不能去锁 `state.recording` | `recording::stop` 全程持有该 Mutex，从这条路再锁一次会自死锁。 |
 | 已有 overlay 或正在录制时，新一轮采集不得覆盖待恢复名单 | 否则后一次（面板不可见）会把“面板开着”的记录擦掉。 |
 
@@ -341,12 +344,12 @@ cd src-tauri
 cargo test --lib capture
 ```
 
-键盘投递本身只能实测，最小矩阵（每步都要看窗口是否真的消失/回来）：
+键盘投递本身只能实测，最小矩阵（每步都要看 overlay 是否在最上层、面板是否始终可见）：
 
-1. 面板开着 → `Alt+Shift+2` → 直接按 `ESC` → overlay 消失且面板回来。
-2. 面板开着 → `Alt+Shift+3` → 直接按 `ESC` → 同上。
-3. 面板关着 → `Alt+Shift+2` → `ESC` → 不要凭空出现面板。
-4. 面板开着 → 选区录制 → 录制中面板保持隐藏 → 停止后面板回来，`.mov` 有效。
+1. 面板开着 → `Shift+2` → 面板始终可见、overlay 在最上层，冻结画面包含面板 → `ESC` 后焦点回到面板。
+2. 面板开着 → `Shift+3` → 直接按 `ESC` → 同上。
+3. 面板关着 → `Shift+2` → `ESC` → 不要凭空出现面板。
+4. 面板开着 → 选区录制 → 录制中面板保持可见，选区盖住面板时录像包含面板 → 停止后焦点回到面板，`.mov` 有效。
 5. 录制中再截一张图 → `ESC` 只关 overlay，录制与 HUD 不受影响。
 6. 圆环（拖文件到面板，或「文件转换」选文件后）→ `ESC` 收起圆环。
 7. `Enter` 仍能确认选区并保存截图。

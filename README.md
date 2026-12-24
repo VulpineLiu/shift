@@ -256,11 +256,16 @@ The catalogue, not the preset, decides what exists. `src/lib/radialOrder.ts` hol
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
-| Capture area | `⌥⇧2` | `Alt+Shift+2` |
-| Record area | `⌥⇧3` | `Alt+Shift+3` |
-| Capture full screen | `⌥⇧4` | `Alt+Shift+4` |
+| Capture area | `⇧2` | `Shift+2` |
+| Record area | `⇧3` | `Shift+3` |
+| Capture full screen | `⇧4` | `Shift+4` |
 | Format ring while dragging | hold `⇧` | hold `Shift` |
 | Tool ring while dragging | `⌥⇧` | `Alt+Shift` |
+
+> The three capture keys are registered globally and answer to Shift alone. On a US
+> layout those are the keys that type `@`, `#` and `$`, so pressing them inside a
+> text field takes a screenshot instead of typing the symbol. Hold `Ctrl` or `Alt`
+> with the digit and Shift ignores it.
 
 The three capture shortcuts are registered globally. The drag rings are modifier-driven: begin dragging with the modifier already held and the ring appears under the cursor without Shift needing focus.
 
@@ -271,9 +276,9 @@ The menu bar (macOS) and notification area (Windows) icon exposes the actions yo
 | Item | Shortcut | Meaning |
 | --- | --- | --- |
 | Open Shift | — | Show the main window |
-| Capture area | `Alt+Shift+2` | Start an area screenshot |
-| Capture full screen | `Alt+Shift+4` | Grab the monitor under the pointer |
-| Record area | `Alt+Shift+3` | Start, or stop, an area recording |
+| Capture area | `Shift+2` | Start an area screenshot |
+| Record area | `Shift+3` | Start, or stop, an area recording |
+| Capture full screen | `Shift+4` | Grab the monitor under the pointer |
 | OCR | — | Pick an image and read its text locally |
 | Update available *x.y.z* | — | Only while an update is available; opens Settings → Updates |
 | Quit Shift | `Cmd/Ctrl+Q` | Exit; an in-flight recording is finalised first |
@@ -296,7 +301,7 @@ Each is overridable in Settings. File actions offer a *collect everything in one
 
 Installing for the first time? [`docs/INSTALL.md`](docs/INSTALL.md) covers both platforms, first-run permissions and troubleshooting.
 
-A new macOS machine installs **`Shift-0.1.16-macOS-universal.dmg`**: builds are ad-hoc signed and not notarized, so Gatekeeper calls Shift an unidentified developer. Double-click the image, drag `Shift.app` to /Applications, then allow the first launch once (right-click → Open, or Allow in System Settings → Privacy & Security). In-app updates download the same image without a browser, so they never prompt. Details in `docs/RELEASE.md`.
+A new macOS machine installs **`Shift-0.1.17-macOS-universal.dmg`**: builds are ad-hoc signed and not notarized, so Gatekeeper calls Shift an unidentified developer. Double-click the image, drag `Shift.app` to /Applications, then allow the first launch once (right-click → Open, or Allow in System Settings → Privacy & Security). In-app updates download the same image without a browser, so they never prompt. Details in `docs/RELEASE.md`.
 
 The update channel is the upstream repository: a `releases` branch holding the installers plus `shift-update.json`, which names each artifact, its size and its SHA256. The feed URL is derived from the git remote at build time - Gitea, GitHub and GitLab forms are known, and `SHIFT_UPDATE_URL` overrides it - so no update service has to be deployed anywhere.
 
@@ -381,7 +386,7 @@ pnpm mac:release
 scripts/build-windows-release.sh
 ```
 
-The release pipeline deliberately emits exactly two installers: `Shift-0.1.16-macOS-universal.dmg` and `Shift-Setup-0.1.16-win-x64.exe`. The macOS app is one universal Mach-O including universal drag, PDF-render and doc-render sidecars. Windows ARM64 uses the x64 installer through the update manifest's compatibility fallback. Full details are in `docs/BUILD_WINDOWS.md` and `docs/RELEASE.md`.
+The release pipeline deliberately emits exactly two installers: `Shift-0.1.17-macOS-universal.dmg` and `Shift-Setup-0.1.17-win-x64.exe`. The macOS app is one universal Mach-O including universal drag, PDF-render and doc-render sidecars. Windows ARM64 uses the x64 installer through the update manifest's compatibility fallback. Full details are in `docs/BUILD_WINDOWS.md` and `docs/RELEASE.md`.
 
 **Permissions (macOS).** Screen Recording for capture, Files & Folders for the output folders you choose, Microphone when recording with audio, and Local Network for **Send to a device**. Shift checks Screen Recording before opening the overlay, so a denial surfaces an actionable error rather than a black screenshot. A denied Local Network grant is quieter: Shift still sends its beacons and still answers anyone who addresses it directly, but it receives no group traffic, so the device list simply stays empty. Ad-hoc signed builds get a new code identity on every rebuild and macOS keys these grants to that identity, so an upgrade can ask again; distribution with Developer ID keeps them stable.
 

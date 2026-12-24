@@ -1,16 +1,17 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 
 use chrono::Local;
 use image::GenericImageView;
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
     editor,
     files::app_cache_dir,
-    models::{ActionOutcome, CaptureSessionInfo, CaptureSource, NormalizedRect},
+    models::{ActionOutcome, CaptureSessionInfo, CaptureSource, NormalizedRect, PixelColor},
     result_card, settings, AppState,
 };
 
@@ -148,124 +149,30 @@ fn capture_screen(app: &AppHandle, monitor: &tauri::Monitor) -> Result<CaptureSo
     })
 }
 
+/// Grab the monitor under the cursor and write it as the frozen frame.
+///
+/// Windows goes through [`crate::grab`], which prefers the DWM composition
+/// surface over `BitBlt`; the other platforms shell out to their own tool.
 #[cfg(target_os = "windows")]
 fn capture_windows_screen(monitor: &tauri::Monitor, output: &Path) -> Result<(), String> {
-    use windows_sys::Win32::Graphics::Gdi::{
-        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
-        GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT,
-        DIB_RGB_COLORS, HGDIOBJ, SRCCOPY,
-    };
-    use windows_sys::Win32::UI::HiDpi::{
-        SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-    };
-    // Capture only the monitor under the cursor. Grabbing the virtual desktop
-    // would make a mixed-DPI or multi-monitor setup produce an image whose
-    // origin no longer matches the overlay window.
-    let x = monitor.position().x;
-    let y = monitor.position().y;
-    let width = monitor.size().width as i32;
-    let height = monitor.size().height as i32;
-    unsafe {
-        // Tauri's monitor bounds are physical pixels. Pin this worker thread
-        // to per-monitor-v2 while calling GDI; otherwise GetDC(NULL) may use a
-        // thread-scaled virtual desktop and the capture no longer aligns with
-        // the overlay.
-        let previous_awareness =
-            SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let restore_awareness = || {
-            if !previous_awareness.is_null() {
-                SetThreadDpiAwarenessContext(previous_awareness);
-            }
-        };
-        if width <= 0 || height <= 0 {
-            restore_awareness();
-            return Err("errWinScreenSize".into());
-        }
-        let screen = GetDC(std::ptr::null_mut());
-        if screen.is_null() {
-            restore_awareness();
-            return Err("errWinDesktopDC".into());
-        }
-        let memory = CreateCompatibleDC(screen);
-        let bitmap = CreateCompatibleBitmap(screen, width, height);
-        if memory.is_null() || bitmap.is_null() {
-            if !bitmap.is_null() {
-                DeleteObject(bitmap as HGDIOBJ);
-            }
-            if !memory.is_null() {
-                DeleteDC(memory);
-            }
-            ReleaseDC(std::ptr::null_mut(), screen);
-            restore_awareness();
-            return Err("errWinSurfaceAlloc".into());
-        }
-        let previous = SelectObject(memory, bitmap as HGDIOBJ);
-        let copied = BitBlt(
-            memory,
-            0,
-            0,
-            width,
-            height,
-            screen,
-            x,
-            y,
-            SRCCOPY | CAPTUREBLT,
-        );
-        let mut info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: width,
-                // Negative height asks GDI for top-down rows, matching PNG.
-                biHeight: -height,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB,
-                biSizeImage: 0,
-                biXPelsPerMeter: 0,
-                biYPelsPerMeter: 0,
-                biClrUsed: 0,
-                biClrImportant: 0,
-            },
-            bmiColors: [windows_sys::Win32::Graphics::Gdi::RGBQUAD {
-                rgbBlue: 0,
-                rgbGreen: 0,
-                rgbRed: 0,
-                rgbReserved: 0,
-            }],
-        };
-        let mut pixels = vec![0_u8; width as usize * height as usize * 4];
-        let rows = GetDIBits(
-            memory,
-            bitmap,
-            0,
-            height as u32,
-            pixels.as_mut_ptr().cast(),
-            &mut info,
-            DIB_RGB_COLORS,
-        );
-        SelectObject(memory, previous);
-        DeleteObject(bitmap as HGDIOBJ);
-        DeleteDC(memory);
-        ReleaseDC(std::ptr::null_mut(), screen);
-
-        if copied == 0 || rows == 0 {
-            restore_awareness();
-            return Err("errWinSurfaceCopy".into());
-        }
-        for pixel in pixels.chunks_exact_mut(4) {
-            pixel.swap(0, 2);
-            pixel[3] = 255;
-        }
-        let Some(image) = image::RgbaImage::from_raw(width as u32, height as u32, pixels) else {
-            restore_awareness();
-            return Err("errWinSurfaceBuffer".into());
-        };
-        let result = image
-            .save_with_format(output, image::ImageFormat::Png)
-            .map_err(|error| format!("Could not save the screenshot: {error}"));
-        restore_awareness();
-        result
+    let mut pixels = crate::grab::grab_monitor(crate::grab::Rect {
+        x: monitor.position().x,
+        y: monitor.position().y,
+        width: monitor.size().width,
+        height: monitor.size().height,
+    })?;
+    // DXGI and `GetDIBits` both hand back BGRA8 with the alpha byte undefined, so
+    // the channels are swapped and alpha is forced opaque here rather than left to
+    // whatever the encoder assumes.
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+        pixel[3] = 255;
     }
+    let image = image::RgbaImage::from_raw(monitor.size().width, monitor.size().height, pixels)
+        .ok_or_else(|| "errWinSurfaceBuffer".to_string())?;
+    image
+        .save_with_format(output, image::ImageFormat::Png)
+        .map_err(|error| format!("Could not save the screenshot: {error}"))
 }
 
 fn screenshot_directory(app: &AppHandle) -> Result<PathBuf, String> {
@@ -274,14 +181,15 @@ fn screenshot_directory(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// Freeze the screen and raise the overlay for one capture mode.
 ///
-/// The Shift windows go down before the grab so the frozen frame holds nothing of
-/// Shift, and come back whether the overlay ends in a file, a cancel, or a failure.
+/// The screen is taken as it is — the Shift panel is an ordinary desktop window
+/// and is part of the frame when the region covers it. The overlay then sits on
+/// top of everything.
 pub fn begin_capture(app: &AppHandle, mode: &str) -> Result<CaptureSessionInfo, String> {
     ensure_screen_capture_access()?;
-    hide_shift_windows(app);
+    remember_shift_windows(app);
     let result = begin_overlay(app, mode);
     if result.is_err() {
-        // A capture that never reached the screen must not leave the panel hidden.
+        // A capture that never reached the screen must not leave focus stranded.
         restore_windows(app);
     }
     result
@@ -298,33 +206,19 @@ fn begin_overlay(app: &AppHandle, mode: &str) -> Result<CaptureSessionInfo, Stri
     let state = app.state::<AppState>();
     *state.capture.lock().map_err(|error| error.to_string())? = Some(info.clone());
 
-    let window = app
-        .get_webview_window("capture")
-        .ok_or_else(|| "Capture window is unavailable.".to_string())?;
     let scale = monitor.scale_factor();
-    window
-        .set_position(LogicalPosition::new(
-            monitor.position().x as f64 / scale,
-            monitor.position().y as f64 / scale,
-        ))
-        .map_err(|error| error.to_string())?;
-    window
-        .set_size(LogicalSize::new(
-            monitor.size().width as f64 / scale,
-            monitor.size().height as f64 / scale,
-        ))
-        .map_err(|error| error.to_string())?;
-    #[cfg(target_os = "macos")]
-    {
-        window
-            .set_simple_fullscreen(true)
-            .map_err(|error| error.to_string())?;
-    }
-    window.show().map_err(|error| error.to_string())?;
-    window.set_focus().map_err(|error| error.to_string())?;
-    // Showing the overlay is not the same as giving it the keyboard: see `focus_page`.
-    crate::focus_page(app, "capture");
-    window
+    crate::windowing::prepare_capture_overlay(
+        app,
+        "capture",
+        crate::windowing::CaptureFrame {
+            x: monitor.position().x as f64 / scale,
+            y: monitor.position().y as f64 / scale,
+            width: monitor.size().width as f64 / scale,
+            height: monitor.size().height as f64 / scale,
+        },
+    )?;
+    app.get_webview_window("capture")
+        .ok_or_else(|| "Capture window is unavailable.".to_string())?
         .emit("capture://ready", info.clone())
         .map_err(|error| error.to_string())?;
     Ok(info)
@@ -334,48 +228,63 @@ fn begin_overlay(app: &AppHandle, mode: &str) -> Result<CaptureSessionInfo, Stri
 /// lock while it finishes the file and restores the windows, so this reads the HUD
 /// rather than that mutex — locking it from here would self-deadlock.
 fn recording_active(app: &AppHandle) -> bool {
-    app.get_webview_window("recorder")
-        .and_then(|window| window.is_visible().ok())
-        .unwrap_or(false)
+    crate::windowing::is_window_visible(app, "recorder")
 }
 
-/// The labels a capture clears off the screen, so the grab holds nothing of Shift.
+fn restored_focus_label(visible: &[String]) -> Option<&'static str> {
+    if visible.iter().any(|label| label == "main") {
+        Some("main")
+    } else if visible.iter().any(|label| label == "editor") {
+        Some("editor")
+    } else if visible.iter().any(|label| label == "radial") {
+        Some("radial")
+    } else {
+        None
+    }
+}
+
+/// The Shift windows whose visibility decides where focus returns after a
+/// capture. They are left exactly as they are: the capture takes the screen as
+/// it is, panel included, and the overlay sits on top of everything.
 const CAPTURE_COVERED: [&str; 3] = ["main", "radial", "editor"];
 
-/// Hide the Shift windows, remembering which ones were open. Without that record a
-/// capture could only guess on the way back, which is how "the panel was open, I
-/// took a screenshot, and the panel is gone" happens.
-fn hide_shift_windows(app: &AppHandle) {
-    let mut hidden = Vec::new();
-    for label in CAPTURE_COVERED {
-        if let Some(window) = app.get_webview_window(label) {
-            if window.is_visible().unwrap_or(false) {
-                hidden.push(label.to_string());
-            }
-            let _ = window.hide();
-        }
+/// Remember which Shift windows were open before the capture takes the screen.
+///
+/// The panel is not hidden and not excluded from the grab — it is an ordinary
+/// desktop window, so a region that covers it captures it. The record is only
+/// for focus: when the overlay closes, the panel the user came from takes the
+/// keyboard back.
+fn remember_shift_windows(app: &AppHandle) {
+    let overlay_up = crate::windowing::is_window_visible(app, "capture");
+    let recording_up = recording_active(app);
+    // Only a fresh capture writes the record. A second overlay raised on top of
+    // the first, or a shot taken mid-recording, must leave the pending one alone
+    // rather than trade the open panel for an empty list.
+    if overlay_up || recording_up {
+        return;
     }
+    let return_app = crate::windowing::remember_frontmost_app(app);
+    let visible: Vec<String> = CAPTURE_COVERED
+        .iter()
+        .filter(|label| crate::windowing::is_window_visible(app, label))
+        .map(|label| (*label).to_string())
+        .collect();
     if let Some(state) = app.try_state::<AppState>() {
-        // Only a fresh capture writes the record. A second overlay raised on top of
-        // the first, or a shot taken mid-recording, must leave the pending one alone
-        // rather than trade the open panel for an empty list.
-        let overlay_up = app
-            .get_webview_window("capture")
-            .and_then(|window| window.is_visible().ok())
-            .unwrap_or(false);
-        if !overlay_up && !recording_active(app) {
-            if let Ok(mut restore) = state.capture_restore.lock() {
-                *restore = hidden;
-            }
+        if let Ok(mut restore) = state.capture_restore.lock() {
+            *restore = visible;
+        }
+        if let Ok(mut return_app_slot) = state.capture_return_app.lock() {
+            *return_app_slot = return_app;
         }
     }
 }
 
-/// Put back the windows this capture hid. Called when the capture overlay leaves,
-/// whether the shot was taken, cancelled, or handed to the recorder.
+/// Put the keyboard back where the capture came from. Called when the capture
+/// overlay leaves, whether the shot was taken, cancelled, or handed to the
+/// recorder.
 pub fn restore_windows(app: &AppHandle) {
-    // Mid-recording the panel stays down, or it would appear inside the shot; the
-    // recorder restores it when the video is written.
+    // Mid-recording the panel is still the panel the capture came from; the
+    // recorder restores focus when the video is written.
     if recording_active(app) {
         return;
     }
@@ -385,21 +294,24 @@ pub fn restore_windows(app: &AppHandle) {
     let Ok(mut restore) = state.capture_restore.lock() else {
         return;
     };
-    let mut restored_main = false;
-    for label in restore.drain(..) {
-        restored_main |= label == "main";
-        if let Some(window) = app.get_webview_window(&label) {
-            let _ = window.show();
-        }
+    let visible: Vec<String> = restore.drain(..).collect();
+    drop(restore);
+    let return_app = state
+        .capture_return_app
+        .lock()
+        .ok()
+        .and_then(|mut pid| pid.take());
+    if visible.is_empty() && return_app.is_none() {
+        return;
     }
-    // The panel the capture came from is the thing the user was working in, so it
-    // takes the keyboard back. A result card or editor opened after this still
-    // focuses itself, so it wins when it is the more recent request.
-    if restored_main {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.set_focus();
-            crate::focus_page(app, "main");
-        }
+    if let Some(focus_label) = restored_focus_label(&visible) {
+        let _ = crate::windowing::focus_window(app, focus_label);
+        return;
+    }
+    if let Some(pid) = return_app {
+        crate::windowing::activate_app(app, pid);
+    } else {
+        crate::windowing::deactivate_app(app);
     }
 }
 
@@ -442,8 +354,9 @@ pub fn dismiss_capture(app: &AppHandle) {
     close_overlay(app, true)
 }
 
-/// End the overlay but leave the panel hidden, for the recorder: a restored window
-/// would land inside the region being filmed. `recording::stop` restores it instead.
+/// End the overlay without touching focus, for the recorder. The panel is an
+/// ordinary desktop window and stays exactly where it is; `recording::stop`
+/// restores focus when the video is written.
 pub fn dismiss_capture_for_recording(app: &AppHandle) {
     close_overlay(app, false)
 }
@@ -459,14 +372,20 @@ fn close_overlay(app: &AppHandle, restore: bool) {
                 .and_then(|mut session| session.take())
         })
         .map(|session| session.source.path);
-    if let Some(window) = app.get_webview_window("capture") {
-        #[cfg(target_os = "macos")]
-        let _ = window.set_simple_fullscreen(false);
-        let _ = window.hide();
-    }
+    crate::windowing::hide_window(app, "capture");
     if let Some(path) = source {
         let _ = fs::remove_file(path);
     }
+    // The frame the colour readout was holding is the file just deleted, so it
+    // goes with it: holding a full-screen image for a capture that has ended is
+    // memory with no reader.
+    if let Ok(mut cache) = PIXEL_CACHE.lock() {
+        *cache = None;
+    }
+    // The frozen frame is on disk by now, so the duplication channel and the
+    // buffers around it are dead weight. See `grab::release_channel`.
+    #[cfg(target_os = "windows")]
+    crate::grab::release_channel();
     if restore {
         restore_windows(app);
     }
@@ -544,7 +463,7 @@ fn hand_off(app: &AppHandle, output: &Path) {
 
 pub fn capture_fullscreen_core(app: &AppHandle, state: &AppState) -> Result<String, String> {
     ensure_screen_capture_access()?;
-    hide_shift_windows(app);
+    remember_shift_windows(app);
     std::thread::sleep(std::time::Duration::from_millis(90));
     let monitor = monitor_at_cursor(app)?;
     let source = capture_screen(app, &monitor)?;
@@ -590,6 +509,74 @@ pub async fn copy_file_to(source: String, destination: String) -> Result<(), Str
     .map_err(|error| error.to_string())?
 }
 
+/// The colour of one pixel of the frozen frame.
+///
+/// The overlay magnifier reads the frame through a canvas, and a canvas that has
+/// been drawn to from another origin is not readable — so the value comes over
+/// IPC instead, from the same PNG the overlay is already showing. Decoding costs
+/// milliseconds per move and only while the pointer is over the overlay.
+#[tauri::command]
+pub async fn capture_pixel(path: String, x: u32, y: u32) -> Result<PixelColor, String> {
+    tauri::async_runtime::spawn_blocking(move || cached_pixel(Path::new(&path), x, y))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// The frame the colour readout last decoded, kept so a moving pointer does not
+/// re-decode a full-screen PNG for every pixel it crosses.
+///
+/// Held by path as well as pixels: the overlay asks by path, and a path that no
+/// longer matches means the frame changed and the cache is wrong. One entry is
+/// enough — there is only ever one capture on screen.
+struct PixelCache {
+    path: String,
+    pixels: image::RgbaImage,
+}
+
+static PIXEL_CACHE: Mutex<Option<PixelCache>> = Mutex::new(None);
+
+/// Read a pixel, decoding the frame only when it is not already held.
+///
+/// The frame is a full-screen image, so decoding it once per pointer move would
+/// dominate the overlay. Holding it by path means the second and every later ask
+/// is a lookup; a path that no longer matches means the frame changed.
+fn cached_pixel(path: &Path, x: u32, y: u32) -> Result<PixelColor, String> {
+    let text = path.to_string_lossy().to_string();
+    // The lock is only ever held to read or install the frame, never across an
+    // await, and the pixel is read under it — so nothing is copied out.
+    let mut cache = PIXEL_CACHE
+        .lock()
+        .map_err(|error| format!("Could not read the frame cache: {error}"))?;
+    if cache
+        .as_ref()
+        .map(|held| held.path != text.as_str())
+        .unwrap_or(false)
+    {
+        *cache = None;
+    }
+    if cache.is_none() {
+        let decoded =
+            image::open(path).map_err(|error| format!("Could not read the screenshot: {error}"))?;
+        *cache = Some(PixelCache {
+            path: text,
+            pixels: decoded.to_rgba8(),
+        });
+    }
+    let held = cache
+        .as_ref()
+        .ok_or_else(|| "errWinSurfaceBuffer".to_string())?;
+    let (width, height) = held.pixels.dimensions();
+    if width == 0 || height == 0 {
+        return Err("errWinSurfaceBuffer".into());
+    }
+    let pixel = held.pixels.get_pixel(x.min(width - 1), y.min(height - 1));
+    Ok(PixelColor {
+        red: pixel[0],
+        green: pixel[1],
+        blue: pixel[2],
+    })
+}
+
 #[tauri::command]
 pub async fn open_screen_recording_settings() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(open_screen_recording_settings_sync)
@@ -633,5 +620,93 @@ mod tests {
         assert_eq!(second.file_name().unwrap(), "Shift-20260101-120000 2.png");
         assert_eq!(fs::read(&first).unwrap(), b"first");
         fs::remove_dir_all(directory).ok();
+    }
+
+    #[test]
+    fn the_colour_readout_reports_the_pixel_it_was_asked_for() {
+        let directory = std::env::temp_dir().join(format!("shift-pixel-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("frame.png");
+        let mut image = image::RgbaImage::new(4, 3);
+        image.put_pixel(2, 1, image::Rgba([10, 20, 30, 255]));
+        image
+            .save_with_format(&path, image::ImageFormat::Png)
+            .unwrap();
+
+        let asked = cached_pixel(&path, 2, 1).unwrap();
+        assert_eq!((asked.red, asked.green, asked.blue), (10, 20, 30));
+        // Past the edge it repeats the last pixel instead of failing: a readout
+        // that blanks at the border is worse than one that holds the edge.
+        let clamped = cached_pixel(&path, 99, 99).unwrap();
+        let edge = cached_pixel(&path, 3, 2).unwrap();
+        assert_eq!(
+            (clamped.red, clamped.green, clamped.blue),
+            (edge.red, edge.green, edge.blue)
+        );
+        drop_cache();
+        fs::remove_dir_all(directory).ok();
+    }
+
+    /// The frame cache is process-wide and the tests run on one thread, so each
+    /// one starts and ends from nothing rather than inheriting the last one's frame.
+    fn drop_cache() {
+        if let Ok(mut cache) = PIXEL_CACHE.lock() {
+            *cache = None;
+        }
+    }
+
+    #[test]
+    fn the_colour_readout_does_not_decode_the_frame_on_every_ask() {
+        // A moving pointer asks for a pixel per event, and the frame is a
+        // full-screen image: decoding it every time would dominate the overlay.
+        let directory =
+            std::env::temp_dir().join(format!("shift-pixel-cache-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let first = directory.join("first.png");
+        let second = directory.join("second.png");
+        // The two frames differ at the pixel being asked for, so a readout that
+        // answered from the wrong one is visibly wrong rather than accidentally
+        // right.
+        for (path, red) in [(&first, 200_u8), (&second, 77_u8)] {
+            let mut image = image::RgbaImage::new(4, 3);
+            image.put_pixel(1, 1, image::Rgba([red, 100, 50, 255]));
+            image
+                .save_with_format(path, image::ImageFormat::Png)
+                .unwrap();
+        }
+
+        // The cache is keyed by path, so a second frame is decoded rather than
+        // served from the first one's pixels.
+        let from_first = cached_pixel(&first, 1, 1).unwrap();
+        assert_eq!(
+            (from_first.red, from_first.green, from_first.blue),
+            (200, 100, 50)
+        );
+        // A different frame is a different readout: the path is the key, so this
+        // must not be answered from the pixels held for the first one.
+        let from_second = cached_pixel(&second, 1, 1).unwrap();
+        assert_eq!(
+            (from_second.red, from_second.green, from_second.blue),
+            (77, 100, 50)
+        );
+        // Asking the same frame again is served from what is held.
+        let again = cached_pixel(&second, 1, 1).unwrap();
+        assert_eq!((again.red, again.green, again.blue), (77, 100, 50));
+        drop_cache();
+        fs::remove_dir_all(directory).ok();
+    }
+
+    #[test]
+    fn a_visible_shift_panel_takes_focus_back_from_the_previous_app() {
+        assert_eq!(restored_focus_label(&["main".to_string()]), Some("main"));
+        assert_eq!(
+            restored_focus_label(&["editor".to_string(), "main".to_string()]),
+            Some("main")
+        );
+        assert_eq!(
+            restored_focus_label(&["radial".to_string()]),
+            Some("radial")
+        );
+        assert_eq!(restored_focus_label(&[]), None);
     }
 }

@@ -24,8 +24,9 @@ use tauri::{AppHandle, Manager};
 #[cfg(unix)]
 use std::os::fd::AsRawFd;
 
-/// Hotkeys that only one instance can own.
-pub const HOTKEYS: [&str; 3] = ["Alt+Shift+2", "Alt+Shift+3", "Alt+Shift+4"];
+/// Hotkeys that only one instance can own, in the order the interface lists them:
+/// area screenshot, area recording, full screen (Shift+2, Shift+3, Shift+4).
+pub const HOTKEYS: [&str; 3] = ["Shift+2", "Shift+3", "Shift+4"];
 
 /// Held for the lifetime of the process so the lock survives setup.
 static INSTANCE_LOCK: Mutex<Option<std::fs::File>> = Mutex::new(None);
@@ -212,10 +213,7 @@ mod tests {
         refresh_live(false);
         let reported = status();
         assert!(!reported.live);
-        assert_eq!(
-            reported.hotkeys,
-            vec!["Alt+Shift+2", "Alt+Shift+3", "Alt+Shift+4"]
-        );
+        assert_eq!(reported.hotkeys, HOTKEYS.to_vec());
     }
 
     #[test]

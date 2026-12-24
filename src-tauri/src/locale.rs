@@ -125,8 +125,8 @@ pub fn tray_titles(language: &str) -> TrayTitles {
     if language == CHINESE {
         TrayTitles {
             open: "打开 Shift",
-            capture: "区域截图",
-            fullscreen: "全屏截图",
+            capture: "区域截屏",
+            fullscreen: "全屏截屏",
             record: "区域录屏",
             ocr: "文字识别",
             update: "发现新版本 ",
@@ -197,7 +197,7 @@ mod tests {
     fn the_tray_speaks_whichever_language_was_chosen() {
         let chinese = tray_titles(CHINESE);
         assert_eq!(chinese.quit, "退出 Shift");
-        assert_eq!(chinese.capture, "区域截图");
+        assert_eq!(chinese.capture, "区域截屏");
         // The tray row carries the same words as the window's own OCR button, and
         // no ellipsis: every other row is a command, not a preview.
         assert_eq!(chinese.ocr, "文字识别");

@@ -258,11 +258,15 @@ Shift 会持续维护局域网内其他 Shift 实例的列表，并据此提供 
 
 | 操作 | macOS | Windows / Linux |
 | --- | --- | --- |
-| 区域截图 | `⌥⇧2` | `Alt+Shift+2` |
-| 区域录屏 | `⌥⇧3` | `Alt+Shift+3` |
-| 全屏截图 | `⌥⇧4` | `Alt+Shift+4` |
+| 区域截屏 | `⇧2` | `Shift+2` |
+| 区域录屏 | `⇧3` | `Shift+3` |
+| 全屏截屏 | `⇧4` | `Shift+4` |
 | 拖拽时显示格式环 | 按住 `⇧` | 按住 `Shift` |
 | 拖拽时显示工具环 | `⌥⇧` | `Alt+Shift` |
+
+> 三个截图键注册为全局快捷键，且只认单独的 Shift。在美式键盘布局上 `⇧2`/`⇧3`/`⇧4`
+> 正是打出 `@`、`#`、`$` 的组合，所以在文本框里按它们会触发截图而不是输入符号；
+> 按住 `Ctrl` 或 `Alt` 再按数字，Shift 就不会响应。
 
 三个截图快捷键注册为全局快捷键。拖拽圆环由修饰键驱动：在开始拖动之前就按住修饰键，圆环会直接出现在光标处，无需先让 Shift 获得焦点。
 
@@ -273,9 +277,9 @@ Shift 会持续维护局域网内其他 Shift 实例的列表，并据此提供 
 | 菜单项 | 快捷键 | 作用 |
 | --- | --- | --- |
 | Open Shift | — | 显示主窗口 |
-| Capture area | `Alt+Shift+2` | 开始区域截图 |
-| Capture full screen | `Alt+Shift+4` | 截取光标所在显示器 |
-| Record area | `Alt+Shift+3` | 开始或停止区域录屏 |
+| Capture area | `Shift+2` | 开始区域截图 |
+| Record area | `Shift+3` | 开始或停止区域录屏 |
+| Capture full screen | `Shift+4` | 截取光标所在显示器 |
 | OCR | — | 选择图片并在本机识别文字 |
 | Update available *x.y.z* | — | 仅在有可用更新时出现；打开设置 → 软件更新 |
 | Quit Shift | `Cmd/Ctrl+Q` | 退出；若有正在进行的录屏会先收尾保存 |
@@ -298,7 +302,7 @@ Shift 会持续维护局域网内其他 Shift 实例的列表，并据此提供 
 
 第一次安装？macOS 与 Windows 的安装步骤、首次运行授权与故障排查见 [`docs/INSTALL.md`](docs/INSTALL.md)。
 
-新的 macOS 机器请安装 **`Shift-0.1.16-macOS-universal.dmg`**：本项目的构建采用 ad-hoc 签名且未做公证，Gatekeeper 会把 Shift 判为身份不明的开发者。双击挂载镜像，把 `Shift.app` 拖进「应用程序」，然后允许首次启动一次（右键 → 打开，或在「系统设置 → 隐私与安全性」中点「允许」）。软件内升级自己下载的是同一个镜像、不经浏览器，因此不会弹窗。详见 `docs/RELEASE.md`。
+新的 macOS 机器请安装 **`Shift-0.1.17-macOS-universal.dmg`**：本项目的构建采用 ad-hoc 签名且未做公证，Gatekeeper 会把 Shift 判为身份不明的开发者。双击挂载镜像，把 `Shift.app` 拖进「应用程序」，然后允许首次启动一次（右键 → 打开，或在「系统设置 → 隐私与安全性」中点「允许」）。软件内升级自己下载的是同一个镜像、不经浏览器，因此不会弹窗。详见 `docs/RELEASE.md`。
 
 更新通道就是上游仓库：一条 `releases` 分支保存安装包以及 `shift-update.json` 清单，清单写明每个安装包的名称、体积与 SHA256。更新源地址在构建时由 git 远端推导——已适配 Gitea、GitHub、GitLab 三种形式，也可用 `SHIFT_UPDATE_URL` 覆盖——因此无需额外部署任何更新服务。
 
@@ -372,7 +376,7 @@ pnpm mac:release
 scripts/build-windows-release.sh
 ```
 
-发布链只产出两个安装包：`Shift-0.1.16-macOS-universal.dmg` 与 `Shift-Setup-0.1.16-win-x64.exe`。macOS 是单个通用 Mach-O，内含通用版的拖拽、PDF 渲染与文档渲染伴生进程；Windows ARM64 通过更新清单的兼容回退使用 x64 安装包。完整步骤见 `docs/BUILD_WINDOWS.md` 与 `docs/RELEASE.md`。
+发布链只产出两个安装包：`Shift-0.1.17-macOS-universal.dmg` 与 `Shift-Setup-0.1.17-win-x64.exe`。macOS 是单个通用 Mach-O，内含通用版的拖拽、PDF 渲染与文档渲染伴生进程；Windows ARM64 通过更新清单的兼容回退使用 x64 安装包。完整步骤见 `docs/BUILD_WINDOWS.md` 与 `docs/RELEASE.md`。
 
 **权限（macOS）。** 截图与录屏需要「屏幕录制」，输出目录需要「文件与文件夹」授权，带声音录屏需要「麦克风」，「发送到设备」需要「本地网络」。Shift 会在打开截图遮罩前先检查屏幕录制权限，因此被拒绝时给出的是可操作的提示，而不是一张全黑的截图。「本地网络」被拒绝时比较安静：Shift 仍会发出广播、也能回应主动找它的实例，但收不到组播，设备列表于是始终为空。ad-hoc 签名每次重新构建都会得到新的代码身份，而 macOS 正是按这个身份记录上述授权，所以升级后可能重新询问；改用 Developer ID 签名即可保持稳定。
 

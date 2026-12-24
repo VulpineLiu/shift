@@ -101,6 +101,9 @@ export const api = {
     invoke<CaptureSession>("start_capture", { mode }),
   cancelCapture: () => invoke<void>("cancel_capture"),
   captureCrop: (rect: NormalizedRect) => invoke<string>("capture_crop", { rect }),
+  /** One pixel of a capture, for the overlay's colour readout. */
+  capturePixel: (path: string, x: number, y: number) =>
+    invoke<{ red: number; green: number; blue: number }>("capture_pixel", { path, x, y }),
   captureFullscreen: () => invoke<string>("capture_fullscreen"),
   startRecording: (rect: NormalizedRect, options?: RecordingOptions) =>
     invoke<RecordingInfo>("start_recording", { rect, options }),

@@ -84,7 +84,9 @@ pub fn show(app: &AppHandle, path: &Path) -> Result<(), String> {
     .skip_taskbar(true)
     .shadow(true)
     .visible(false)
-    .focused(false);
+    .focused(false)
+    .focusable(false)
+    .accept_first_mouse(true);
 
     // Bottom-right of the display the capture came from, clear of the menu bar.
     if let Ok(Some(monitor)) = app.primary_monitor() {
@@ -95,7 +97,8 @@ pub fn show(app: &AppHandle, path: &Path) -> Result<(), String> {
         );
     }
     let window = builder.build().map_err(|error| error.to_string())?;
-    let _ = window.show();
+    let _ = window;
+    crate::windowing::show_without_focus(app, &label)?;
 
     let handle = app.clone();
     std::thread::spawn(move || {

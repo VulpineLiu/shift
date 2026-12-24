@@ -990,6 +990,30 @@ export function MainWindow() {
           <span className="home-brand-sub">Your Files</span>
         </div>
         <div className="home-bar-actions">
+          {/* Area screenshot, area recording, full screen — Shift+2, Shift+3,
+              Shift+4, the order the tray menu and the docs list them in. */}
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() =>
+              void spring("capture", () => api.startCapture("screenshot").then(() => undefined))
+            }
+          >
+            {busy === "capture" ? <LoaderCircle size={17} className="spin" /> : <ScanLine size={17} />}
+            {t("capture")}
+            <Kbd size="sm">{IS_MAC ? "⇧2" : "Shift+2"}</Kbd>
+          </Button>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() =>
+              void spring("record", () => api.startCapture("recording").then(() => undefined))
+            }
+          >
+            {busy === "record" ? <LoaderCircle size={17} className="spin" /> : <Circle size={16} />}
+            {t("record")}
+            <Kbd size="sm">{IS_MAC ? "⇧3" : "Shift+3"}</Kbd>
+          </Button>
           <Button
             variant="secondary"
             size="md"
@@ -1002,29 +1026,7 @@ export function MainWindow() {
               <Maximize size={17} />
             )}
             {t("fullScreen")}
-            <Kbd size="sm">{IS_MAC ? "⌥⇧4" : "Alt+Shift+4"}</Kbd>
-          </Button>
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() =>
-              void spring("capture", () => api.startCapture("screenshot").then(() => undefined))
-            }
-          >
-            {busy === "capture" ? <LoaderCircle size={17} className="spin" /> : <ScanLine size={17} />}
-            {t("capture")}
-            <Kbd size="sm">{IS_MAC ? "⌥⇧2" : "Alt+Shift+2"}</Kbd>
-          </Button>
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() =>
-              void spring("record", () => api.startCapture("recording").then(() => undefined))
-            }
-          >
-            {busy === "record" ? <LoaderCircle size={17} className="spin" /> : <Circle size={16} />}
-            {t("record")}
-            <Kbd size="sm">{IS_MAC ? "⌥⇧3" : "Alt+Shift+3"}</Kbd>
+            <Kbd size="sm">{IS_MAC ? "⇧4" : "Shift+4"}</Kbd>
           </Button>
           <IconButton
             label={t("settings")}

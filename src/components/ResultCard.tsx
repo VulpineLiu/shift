@@ -109,6 +109,7 @@ export function ResultCard() {
   const extension = info.path.split(".").pop()?.toLowerCase() ?? "";
   const showThumb = info.kind === "image" && THUMB_EXTENSIONS.includes(extension) && !failed;
   const percent = ttl > 0 ? (remaining / ttl) * 100 : 0;
+  const savedLabel = t(info.kind === "video" ? "recordingSaved" : "captureSaved");
 
   return (
     <Surface
@@ -118,7 +119,7 @@ export function ResultCard() {
       onMouseEnter={pause}
       onMouseLeave={resume}
       role="status"
-      aria-label={t("captureSaved")}
+      aria-label={savedLabel}
     >
       <div className={`result-card-thumb ${info.kind}`}>
         {showThumb ? (
@@ -134,7 +135,7 @@ export function ResultCard() {
         )}
       </div>
       <div className="result-card-copy" data-tauri-drag-region>
-        <strong>{t("captureSaved")}</strong>
+        <strong>{savedLabel}</strong>
         <span title={info.path}>{basename(info.path)}</span>
         {note ? <em>{note}</em> : null}
       </div>

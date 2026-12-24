@@ -1,6 +1,6 @@
 [package]
 name = "shift"
-version = "0.1.16"
+version = "0.1.17"
 description = "A radial file utility with screenshot, recording and OCR."
 authors = ["mula.liu"]
 license = "GPL-3.0-only"
@@ -39,6 +39,7 @@ ed25519-dalek = { version = "3.0.0", default-features = false, features = ["allo
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
+  "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_System_Console",
   "Win32_System_Com",
@@ -60,8 +61,19 @@ windows-sys = { version = "0.59", features = [
   "Win32_Networking_WinSock",
 ] }
 
+# DXGI Desktop Duplication: reads the DWM composition surface, so a capture
+# still has content inside an RDP session where GDI BitBlt is all black.
+windows = { version = "0.62", features = [
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSRunningApplication", "NSScreen", "NSWindow", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", features = ["NSGeometry"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

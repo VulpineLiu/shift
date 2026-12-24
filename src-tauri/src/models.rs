@@ -103,3 +103,12 @@ pub struct RecordingCapabilities {
     /// Whether a frame-rate request is passed to the capture tool.
     pub fps: bool,
 }
+
+/// One pixel of a capture, as the overlay's colour readout shows it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PixelColor {
+    pub red: u8,
+    pub green: u8,
+    pub blue: u8,
+}

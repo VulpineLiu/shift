@@ -4,6 +4,7 @@ mod drag_bridge;
 mod drop_cursor;
 mod editor;
 mod files;
+mod grab;
 mod history;
 mod hotkeys;
 mod locale;
@@ -18,6 +19,7 @@ mod runtime;
 mod settings;
 mod share;
 mod update;
+mod windowing;
 
 use std::{
     process::Child,
@@ -61,6 +63,9 @@ pub struct AppState {
     pub pinned_image: Mutex<Option<editor::PinnedPreview>>,
     /// Shift windows a capture hid, so ending the capture can put them back.
     pub capture_restore: Mutex<Vec<String>>,
+    /// The app that was frontmost before a capture began, restored when Shift
+    /// had no panel to put back.
+    pub capture_return_app: Mutex<Option<i32>>,
 }
 
 /// The language the native tray is showing. The webview sends this before any
@@ -96,6 +101,7 @@ impl Default for AppState {
             bridge: Mutex::new(None),
             pinned_image: Mutex::new(None),
             capture_restore: Mutex::new(Vec::new()),
+            capture_return_app: Mutex::new(None),
         }
     }
 }
@@ -182,20 +188,17 @@ fn toggle_recording(app: &AppHandle) {
 fn tray_menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let titles = locale::tray_titles(language);
     let open = MenuItem::with_id(app, "open", titles.open, true, None::<&str>)?;
-    let capture = MenuItem::with_id(app, "capture", titles.capture, true, Some("Alt+Shift+2"))?;
-    let fullscreen = MenuItem::with_id(
-        app,
-        "fullscreen",
-        titles.fullscreen,
-        true,
-        Some("Alt+Shift+4"),
-    )?;
-    let record = MenuItem::with_id(app, "record", titles.record, true, Some("Alt+Shift+3"))?;
+    let fullscreen =
+        MenuItem::with_id(app, "fullscreen", titles.fullscreen, true, Some("Shift+4"))?;
+    let capture = MenuItem::with_id(app, "capture", titles.capture, true, Some("Shift+2"))?;
+    let record = MenuItem::with_id(app, "record", titles.record, true, Some("Shift+3"))?;
     let ocr = MenuItem::with_id(app, "ocr", titles.ocr, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", titles.quit, true, Some("CmdOrCtrl+Q"))?;
+    // Area screenshot, area recording, full screen: the order the window and the
+    // docs list them in, so the same three actions read the same way everywhere.
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
-        vec![&open, &capture, &fullscreen, &record, &ocr];
+        vec![&open, &capture, &record, &fullscreen, &ocr];
     // A known newer release gets its own row, so the update is reachable without
     // opening a window. It disappears again once the check reports "current".
     let update = match update::tray_title(app) {
@@ -287,12 +290,15 @@ async fn reclaim_hotkeys(app: AppHandle) -> hotkeys::HotkeyStatus {
 }
 
 fn shortcut_action(shortcut: &Shortcut) -> Option<&'static str> {
-    if shortcut.matches(Modifiers::ALT | Modifiers::SHIFT, Code::Digit2) {
-        Some("capture")
-    } else if shortcut.matches(Modifiers::ALT | Modifiers::SHIFT, Code::Digit3) {
-        Some("record")
-    } else if shortcut.matches(Modifiers::ALT | Modifiers::SHIFT, Code::Digit4) {
+    // Shift alone, not Shift with something else: the matcher rejects a shortcut
+    // when a modifier beyond the expected ones is held, so these three do not
+    // also answer to Ctrl+Shift or Alt+Shift.
+    if shortcut.matches(Modifiers::SHIFT, Code::Digit4) {
         Some("fullscreen")
+    } else if shortcut.matches(Modifiers::SHIFT, Code::Digit2) {
+        Some("capture")
+    } else if shortcut.matches(Modifiers::SHIFT, Code::Digit3) {
+        Some("record")
     } else {
         None
     }
@@ -300,7 +306,7 @@ fn shortcut_action(shortcut: &Shortcut) -> Option<&'static str> {
 
 fn register_shortcuts(app: &AppHandle) -> tauri::Result<()> {
     let mut all_ok = true;
-    for shortcut in ["Alt+Shift+2", "Alt+Shift+3", "Alt+Shift+4"] {
+    for shortcut in hotkeys::HOTKEYS {
         match app.global_shortcut().register(shortcut) {
             Ok(()) => {
                 eprintln!("Registered global shortcut: {shortcut}");
@@ -451,6 +457,7 @@ pub fn run() {
             capture::start_capture,
             capture::cancel_capture,
             capture::capture_crop,
+            capture::capture_pixel,
             capture::capture_fullscreen,
             capture::copy_file_to,
             capture::open_screen_recording_settings,
@@ -478,6 +485,7 @@ pub fn run() {
             share::share_send,
         ])
         .setup(|app| {
+            windowing::init();
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
@@ -564,12 +572,41 @@ mod tests {
 
     #[test]
     fn global_shortcuts_use_parsed_hotkeys() {
-        let capture = Shortcut::from_str("Alt+Shift+2").unwrap();
-        let record = Shortcut::from_str("Alt+Shift+3").unwrap();
-        let fullscreen = Shortcut::from_str("Alt+Shift+4").unwrap();
+        let capture = Shortcut::from_str("Shift+2").unwrap();
+        let record = Shortcut::from_str("Shift+3").unwrap();
+        let fullscreen = Shortcut::from_str("Shift+4").unwrap();
         assert_eq!(shortcut_action(&capture), Some("capture"));
         assert_eq!(shortcut_action(&record), Some("record"));
         assert_eq!(shortcut_action(&fullscreen), Some("fullscreen"));
+    }
+
+    #[test]
+    fn the_capture_hotkeys_answer_to_shift_alone() {
+        // Shift+2/3/4 are the keys that type @, # and $ on a US layout. Holding
+        // anything else with them has to leave the shortcut alone, or typing a
+        // symbol anywhere in the system would take a screenshot instead.
+        for binding in ["Control+Shift+2", "Alt+Shift+2", "Super+Shift+2"] {
+            let shortcut = Shortcut::from_str(binding).unwrap();
+            assert_eq!(
+                shortcut_action(&shortcut),
+                None,
+                "{binding} must not trigger a capture"
+            );
+        }
+    }
+
+    #[test]
+    fn the_registered_hotkeys_are_the_three_the_ui_shows() {
+        // One list drives both the tray labels and what gets registered, so a
+        // change to the bindings cannot leave the menu describing something else.
+        assert_eq!(hotkeys::HOTKEYS, ["Shift+2", "Shift+3", "Shift+4"]);
+        for binding in hotkeys::HOTKEYS {
+            let shortcut = Shortcut::from_str(binding).unwrap();
+            assert!(
+                shortcut_action(&shortcut).is_some(),
+                "{binding} is offered in the menu but does nothing"
+            );
+        }
     }
 
     #[test]
@@ -657,8 +694,8 @@ mod tests {
         // webview's own focus does it. Regression: ESC cancelled nothing in the
         // capture overlay, and the ring stopped answering it too.
         for (name, source) in [
-            ("capture.rs", include_str!("capture.rs")),
             ("drag_bridge.rs", include_str!("drag_bridge.rs")),
+            ("windowing.rs", include_str!("windowing.rs")),
         ] {
             let production = source.split("#[cfg(test)]").next().unwrap();
             assert!(

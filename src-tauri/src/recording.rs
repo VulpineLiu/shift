@@ -142,6 +142,8 @@ fn start_process(
     #[cfg(target_os = "macos")]
     {
         // `screencapture -v` picks its own frame rate; there is nothing to pass.
+        // It records the screen as it is, so the Shift panel is part of the
+        // picture when the region covers it, like any other desktop window.
         let _ = options.fps;
         let region = logical_region(app, state, rect)?;
         let output = output_path(app, "mov")?;
@@ -306,8 +308,8 @@ pub fn start(
         started_at,
         stops_with_signal,
     });
-    // The overlay goes away, but the panel stays hidden until the recording ends:
-    // a restored window would be filmed inside the selected region.
+    // The overlay goes away; the panel is an ordinary desktop window and stays
+    // where it is, so a recording region that covers it films it too.
     capture::dismiss_capture_for_recording(app);
 
     if let Some(window) = app.get_webview_window("recorder") {
@@ -318,8 +320,14 @@ pub fn start(
             let _ =
                 window.set_position(LogicalPosition::new((width - 300.0) / 2.0, height - 124.0));
         }
-        let _ = window.show();
         let _ = window.emit("recording://started", info.clone());
+    }
+    let _ = crate::windowing::show_without_focus(app, "recorder");
+    let return_app = state.capture_return_app.lock().ok().and_then(|pid| *pid);
+    if let Some(pid) = return_app {
+        crate::windowing::activate_app(app, pid);
+    } else {
+        crate::windowing::deactivate_app(app);
     }
     Ok(info)
 }
@@ -389,13 +397,10 @@ pub fn stop(app: &AppHandle, state: &AppState) -> Result<Option<RecordingInfo>, 
     };
     let stopped = stop_process(&mut session);
     let saved = stopped.is_ok() && wait_for_output(&session.output);
-    if let Some(window) = app.get_webview_window("recorder") {
-        // The HUD goes down first: it is what tells `restore_windows` the recording
-        // has ended, and the panel comes back with it.
-        let _ = window.hide();
-    }
-    // The recorder held the panel down so it would not be filmed; it returns whether
-    // or not the file came out, or a failed recording would lose the window.
+    // The HUD goes down first: it is what tells `restore_windows` the recording
+    // has ended, so focus can return to the panel the capture came from.
+    crate::windowing::hide_window(app, "recorder");
+    // Focus returns whether or not the file came out.
     capture::restore_windows(app);
     stopped?;
     if !saved {

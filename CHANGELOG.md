@@ -10,6 +10,69 @@ repository, not in the source tree. See [`docs/INSTALL.md`](docs/INSTALL.md)
 for installation and [`docs/RELEASE.md`](docs/RELEASE.md) for the channel
 itself.
 
+## 0.1.17 — 2026-12-22
+
+### Added
+
+- The capture shortcuts are now `Shift+2` for an area screenshot, `Shift+3` for an
+  area recording and `Shift+4` for full screen, and the main window, the tray menu
+  and the docs all list them in that order. They answer to Shift alone: holding
+  `Ctrl` or `Alt` with a digit leaves them alone, so typing a symbol is not mistaken
+  for a capture.
+- A finished selection can be adjusted instead of redrawn: the four edges and four
+  corners each resize it, and dragging the middle moves it. The cursor says which
+  before the click, and a grip lights up when the pointer is near it.
+- The capture overlay magnifies what is under the cursor and reads its colour,
+  both from the frozen frame, so aiming at small text no longer means guessing.
+- The selection can be adjusted after the drag: the arrow keys move it a pixel at
+  a time, `Shift` with them resizes, `Alt` covers ten, and a double click takes the
+  shot. Both are named in the hint the overlay starts with.
+
+### Changed
+
+- Windows that are hidden between uses suspend their web content, so the panel,
+  the ring, the editor and the recorder stop holding a live renderer while they are
+  not on screen. The capture overlay is exempt: it is created hidden and its script
+  has to run before the frame is shown, or the first shot would come up empty.
+- Windows captures read the DWM composition surface instead of the desktop DC.
+  `BitBlt` returns an all-black surface inside a remote-desktop session, which
+  produced a screenshot that reported success and held nothing; the duplication
+  API is what Snipaste and OBS use for the same reason. `BitBlt` remains as the
+  fallback for the machines and moments where the channel cannot be opened.
+- A capture that comes back empty is retried once before it is reported, so a
+  session that is still reconnecting no longer yields a black screenshot.
+- The overlay is kept out of the next capture entirely, and its open-window
+  transition is disabled, which removes the flash over a frame that was already
+  drawn.
+- Small selections are read by the text recogniser at two magnifications and the
+  better reading is kept; whole document pages are read once, so reading a long
+  PDF is not slowed down.
+- Text the recogniser splits character by character is rejoined: spaces between
+  CJK characters are dropped, while spaces that mean something — a line break, an
+  indent, or a Japanese or Korean word boundary — are left alone.
+
+### Fixed
+
+- The Shift panel is no longer hidden or excluded while a capture or recording
+  runs: it stays on screen as an ordinary desktop window and the capture overlay
+  sits above everything, so a region that covers the panel includes it in the
+  screenshot or video.
+- Recording result cards now say that the recording was saved instead of reusing
+  the screenshot wording. A visible Shift panel also takes focus back when a
+  capture or recording ends, rather than being shown behind the previous app.
+- macOS capture and recording no longer switch the whole application into simple
+  fullscreen or let the recorder HUD and result card steal keyboard focus. The
+  overlay uses its own native window level, and ending a capture returns focus to
+  the Shift panel or application the user came from.
+- Selection edges and corners now resize and the middle drags with the mouse on
+  macOS; presses are resolved from their coordinates rather than the DOM element
+  that happened to sit under the pointer.
+- A double click in a capture is recognised against the selection that was there
+  before the press, which the first press of the pair would otherwise have
+  collapsed to a point.
+- The colour readout decodes the frame once rather than once per pointer move, and
+  lets go of it when the capture ends.
+
 ## 0.1.16 — 2026-12-01
 
 ### Fixed
