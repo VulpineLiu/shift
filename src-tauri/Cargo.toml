@@ -1,6 +1,6 @@
 [package]
 name = "shift"
-version = "0.1.17"
+version = "0.1.18"
 description = "A radial file utility with screenshot, recording and OCR."
 authors = ["mula.liu"]
 license = "GPL-3.0-only"

@@ -12,15 +12,29 @@ repository, not in the source tree. See [`docs/INSTALL.md`](docs/INSTALL.md)
 for installation and [`docs/RELEASE.md`](docs/RELEASE.md) for the channel
 itself.
 
+## 0.1.18 — 2026-12-25
+
+### Added
+
+- **Settings → Shortcuts** is a dedicated panel for recording the three global
+  capture shortcuts and the two drag modifiers for Convert files and File tools,
+  with a one-click restore to defaults. A global shortcut must include `Ctrl`,
+  `Alt`, or `⌘`/`Win`; an invalid binding, a conflict with another action, or a
+  shortcut already held by another app is reported while the previous setting is
+  kept.
+
+### Changed
+
+- The capture shortcuts are now `Shift+Ctrl+2` for an area screenshot,
+  `Shift+Ctrl+3` for an area recording and `Shift+Ctrl+4` for full screen, and the
+  main window, the tray menu and the docs all list them in that order. While
+  dragging a file, Convert files defaults to holding `Shift` and File tools to
+  `Shift+Ctrl`; the old `Option + Shift` and `Alt + Shift` bindings are gone.
+
 ## 0.1.17 — 2026-12-22
 
 ### Added
 
-- The capture shortcuts are now `Shift+2` for an area screenshot, `Shift+3` for an
-  area recording and `Shift+4` for full screen, and the main window, the tray menu
-  and the docs all list them in that order. They answer to Shift alone: holding
-  `Ctrl` or `Alt` with a digit leaves them alone, so typing a symbol is not mistaken
-  for a capture.
 - A finished selection can be adjusted instead of redrawn: the four edges and four
   corners each resize it, and dragging the middle moves it. The cursor says which
   before the click, and a grip lights up when the pointer is near it.

@@ -14,6 +14,7 @@ import type {
   RecordingInfo,
   RecordingOptions,
   SharePeer,
+  Shortcuts,
   RuntimeInfo,
   SwitchState,
   SwitchUpdate,
@@ -140,6 +141,8 @@ export const api = {
   setShareEnabled: (enabled: boolean) => invoke<SwitchState>("set_share_enabled", { enabled }),
   setAutostart: (enabled: boolean) => invoke<SwitchUpdate>("set_autostart", { enabled }),
   setLanguage: (language: string) => invoke<string>("set_language", { language }),
+  setShortcuts: (shortcuts: Shortcuts) =>
+    invoke<AppSettings>("set_shortcuts", { shortcuts }),
   hotkeyStatus: () => invoke<HotkeyStatus>("hotkey_status"),
   quitOtherInstances: () => invoke<number>("quit_other_instances"),
   reclaimHotkeys: () => invoke<HotkeyStatus>("reclaim_hotkeys"),

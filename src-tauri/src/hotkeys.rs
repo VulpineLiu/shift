@@ -21,12 +21,10 @@ use std::{
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::settings::Shortcuts;
+
 #[cfg(unix)]
 use std::os::fd::AsRawFd;
-
-/// Hotkeys that only one instance can own, in the order the interface lists them:
-/// area screenshot, area recording, full screen (Shift+2, Shift+3, Shift+4).
-pub const HOTKEYS: [&str; 3] = ["Shift+2", "Shift+3", "Shift+4"];
 
 /// Held for the lifetime of the process so the lock survives setup.
 static INSTANCE_LOCK: Mutex<Option<std::fs::File>> = Mutex::new(None);
@@ -94,10 +92,13 @@ pub fn note_registration_failed() {
     HOTKEYS_LIVE.store(false, Ordering::Relaxed);
 }
 
-pub fn status() -> HotkeyStatus {
+pub fn status(shortcuts: &Shortcuts) -> HotkeyStatus {
     HotkeyStatus {
         live: HOTKEYS_LIVE.load(Ordering::Relaxed),
-        hotkeys: HOTKEYS.iter().map(|hotkey| hotkey.to_string()).collect(),
+        hotkeys: crate::shortcuts::globals(shortcuts)
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
         others: other_pids(),
     }
 }
@@ -181,10 +182,14 @@ fn stop_other_instances() -> usize {
 }
 
 #[tauri::command]
-pub async fn hotkey_status() -> HotkeyStatus {
-    tauri::async_runtime::spawn_blocking(status)
+pub async fn hotkey_status(app: AppHandle) -> HotkeyStatus {
+    let shortcuts = app
+        .try_state::<crate::AppState>()
+        .and_then(|state| state.shortcuts.lock().ok().map(|value| value.clone()))
+        .unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || status(&shortcuts))
         .await
-        .unwrap_or_else(|_| status())
+        .unwrap_or_else(|_| status(&Shortcuts::default()))
 }
 
 #[cfg(test)]
@@ -211,9 +216,16 @@ mod tests {
     #[test]
     fn a_dead_hotkey_state_reaches_the_ui() {
         refresh_live(false);
-        let reported = status();
+        let reported = status(&Shortcuts::default());
         assert!(!reported.live);
-        assert_eq!(reported.hotkeys, HOTKEYS.to_vec());
+        assert_eq!(
+            reported.hotkeys,
+            [
+                "shift+control+2".to_string(),
+                "shift+control+3".to_string(),
+                "shift+control+4".to_string(),
+            ]
+        );
     }
 
     #[test]
@@ -222,6 +234,6 @@ mod tests {
         // hotkeys, so ownership - not the Ok(..) result - decides liveness.
         assert!(!is_owner());
         refresh_live(true);
-        assert!(!status().live);
+        assert!(!status(&Shortcuts::default()).live);
     }
 }

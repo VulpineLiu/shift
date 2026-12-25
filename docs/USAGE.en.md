@@ -38,8 +38,10 @@ Shift lives in the menu bar (macOS) or notification area (Windows); no window ha
 1. **Open the format ring**: Press and hold on a file in Finder / Explorer and start dragging, then hold `Shift` while dragging (pressing Shift after the drag starts works too). The ring appears around the pointer.
 2. **Pick a target**: Move toward the format wedge — it lights up and its name appears at the bottom — and release to run it.
 3. **Cancel**: Release back near the centre (inside 92 px) or outside the ring and nothing runs. Near a screen edge the whole 760 px ring is clamped onto the monitor under the pointer.
-4. **Switch to the tool ring**: Hold `Option + Shift` (`Alt + Shift` on Windows) while dragging. Once open, keep holding `Shift` and press or release `Option`/`Alt` to flip between the format ring and the tool ring.
+4. **Switch to the tool ring**: Hold `Shift + Ctrl` while dragging (the default). Once open, keep holding `Shift` and press or release `Ctrl` to flip between the format ring and the tool ring.
 5. **Batch**: Multi-select with `⌘`/`Ctrl` and drag together. Selecting 2+ images or 2+ PDFs adds a **Merge** wedge.
+
+Both drag shortcuts can be changed in **Settings → Shortcuts**; their defaults are `Shift` for Convert files and `Shift + Ctrl` for File tools.
 
 **Without dragging**: In the main window, clicking **Convert files**, **File tools** or **OCR** opens a picker and then processes your choice. Dropping a file onto one of those three buttons runs that button's action. A button that cannot serve the dragged file is disabled for the gesture with a prohibition cursor (for example a non-image over **OCR**) and does nothing on release. **File tools** never disables, because it always offers Open, Reveal and Send.
 
@@ -65,7 +67,7 @@ Shift lives in the menu bar (macOS) or notification area (Windows); no window ha
 
 ## Capture, Recording & Annotation
 
-- **Shortcuts**: `Shift+2` area screenshot, `Shift+3` area recording (press again to stop), `Shift+4` full screen. They are global; holding `Ctrl` or `Alt` with the digit leaves them alone.
+- **Shortcuts**: `Shift+Ctrl+2` area screenshot, `Shift+Ctrl+3` area recording (press again to stop), `Shift+Ctrl+4` full screen. All three can be changed or restored to defaults in **Settings → Shortcuts**.
 - **Aiming & adjusting**: Area capture freezes the frame and shows a pixel loupe with a hex colour readout. Once drawn, drag edges/corners to resize or the middle to move; arrow keys move by 1 px, `Shift` resizes, `Alt` steps by 10 px, double-click takes the shot.
 - **Recording options**: macOS uses `screencapture -v` to write MOV with a microphone toggle; Windows / Linux use FFmpeg to write MP4 with a 15 / 24 / 30 fps selector (unwired controls are never shown).
 - **Result card**: Finished captures pop a bottom-right card with Copy, Pin, Send, Reveal and Edit. Hovering keeps it open; otherwise it steps aside.
@@ -113,16 +115,16 @@ Keys are `${fileKind}/${ring}` (such as `image/formats`, `image/actions`, `image
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
-| Capture area | `⇧2` | `Shift+2` |
-| Record area (start/stop) | `⇧3` | `Shift+3` |
-| Capture full screen | `⇧4` | `Shift+4` |
+| Capture area | `⌃⇧2` | `Shift+Ctrl+2` |
+| Record area (start/stop) | `⌃⇧3` | `Shift+Ctrl+3` |
+| Capture full screen | `⌃⇧4` | `Shift+Ctrl+4` |
 | Format ring while dragging | hold `⇧` | hold `Shift` |
-| Tool ring while dragging | `⌥⇧` | `Alt+Shift` |
+| Tool ring while dragging | `⌃⇧` | `Shift+Ctrl` |
 | Quit from tray | `⌘Q` | `Ctrl+Q` |
 
-> On a US layout `⇧2` / `⇧3` / `⇧4` type `@`, `#`, `$`. The shortcuts only respond to Shift alone, so holding `Ctrl` or `Alt` with a digit types normally without capturing.
+> These are the defaults. **Settings → Shortcuts** edits the three global bindings plus the two drag modifiers for Convert files and File tools, and **Restore defaults** brings them all back. A global shortcut must include `Ctrl`, `Alt`, or `⌘`/`Win`; drag shortcuts may only use `Shift`, `Ctrl`, and `Alt`, and the two must differ. If a new binding is already in use, Shift reports it and keeps the previous setting.
 
-The tray menu offers Open Shift, Capture area, Record area, Capture full screen, OCR, an update entry (only while an update is available), and Quit (finalises any in-flight recording first). **Settings → System settings** holds **Drag rings** (master switch for the gesture), **Launch at login** and **Show results in Finder**.
+The tray menu offers Open Shift, Capture area, Record area, Capture full screen, OCR, an update entry (only while an update is available), and Quit (finalises any in-flight recording first). **Settings → System settings** holds **Drag rings** (master switch for the gesture), **Launch at login** and **Show results in Finder**; shortcuts live in **Settings → Shortcuts**.
 
 ## Runtime Components (Optional External Tools)
 

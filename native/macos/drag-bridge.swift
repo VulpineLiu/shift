@@ -16,6 +16,12 @@ import Foundation
 let idleInterval = 1.0 / 10.0
 let gestureInterval = 1.0 / 30.0
 
+// Modifier masks passed by the Rust side: 1 = Shift, 2 = Control, 4 = Option.
+// They are fixed for this process; changing a shortcut restarts the bridge.
+let masks = CommandLine.arguments.dropFirst().compactMap(Int.init)
+let formatsMask = masks.count > 0 ? masks[0] : 1
+let toolsMask = masks.count > 1 ? masks[1] : 3
+
 struct Payload: Encodable {
     let type: String
     let x: Double?
@@ -37,6 +43,14 @@ func cursorLocation() -> NSPoint {
         return event.location
     }
     return NSEvent.mouseLocation
+}
+
+func modifierMask(_ flags: NSEvent.ModifierFlags) -> Int {
+    var mask = 0
+    if flags.contains(.shift) { mask |= 1 }
+    if flags.contains(.control) { mask |= 2 }
+    if flags.contains(.option) { mask |= 4 }
+    return mask
 }
 
 let dragPasteboard = NSPasteboard(name: .drag)
@@ -82,25 +96,28 @@ func tick() {
     guard mouseDown else { return }
 
     let flags = NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask)
-    let shift = flags.contains(.shift)
-    let option = flags.contains(.option)
+    let mask = modifierMask(flags)
+    let selected = mask == formatsMask || mask == toolsMask
 
     if !pickerShown {
         guard !cancelled else { return }
-        guard shift, dragPasteboard.changeCount != changeCountAtMouseDown else { return }
+        guard selected, dragPasteboard.changeCount != changeCountAtMouseDown else { return }
         let files = draggedFileURLs()
         guard !files.isEmpty else { return }
         pickerShown = true
-        toolsMode = option
+        toolsMode = mask == toolsMask
         lastX = point.x
         lastY = point.y
-        emit(Payload(type: "show", x: point.x, y: point.y, files: files, tools: option))
+        emit(Payload(type: "show", x: point.x, y: point.y, files: files, tools: toolsMode))
         return
     }
 
-    if shift && option != toolsMode {
-        toolsMode = option
-        emit(Payload(type: "mode", x: point.x, y: point.y, files: nil, tools: option))
+    if selected {
+        let nextTools = mask == toolsMask
+        if nextTools != toolsMode {
+            toolsMode = nextTools
+            emit(Payload(type: "mode", x: point.x, y: point.y, files: nil, tools: toolsMode))
+        }
     }
 
     // Some Finder versions also tear down the pasteboard during cancellation.

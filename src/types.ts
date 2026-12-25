@@ -77,6 +77,16 @@ export interface RecordingCapabilities {
 
 export type FileOutputMode = "alongside" | "custom";
 
+export interface Shortcuts {
+  capture: string;
+  record: string;
+  fullscreen: string;
+  /** Modifier-only shortcut held while dragging a file to open the format ring. */
+  formats: string;
+  /** Modifier-only shortcut held while dragging a file to open the tool ring. */
+  tools: string;
+}
+
 export interface AppSettings {
   fileOutputMode: FileOutputMode;
   fileOutputDir: string;
@@ -96,6 +106,7 @@ export interface AppSettings {
   wedgeOrders: Record<string, string[]>;
   /** False until the guided first-run checks have been shown or dismissed. */
   setupReviewed: boolean;
+  shortcuts: Shortcuts;
   defaultFileOutputDir: string;
   defaultScreenshotDir: string;
   defaultRecordingDir: string;

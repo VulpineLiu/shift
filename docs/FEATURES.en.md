@@ -6,8 +6,9 @@ Shift brings file conversion, screenshots and recording, image annotation, offli
 
 ## Radial Interaction
 
-- **Format ring (`Shift` drag)**: Lists every target format the file type genuinely supports and excludes the source format. The centre shows a glass preview (thumbnail, name, size); multi-file selections render a stacked deck of up to three cards and the combined size.
-- **Tool ring (`Option + Shift` / `Alt + Shift` drag)**: One-gesture tools for that file type; **Send** is always appended last.
+- **Format ring (`Shift` drag by default)**: Lists every target format the file type genuinely supports and excludes the source format. The centre shows a glass preview (thumbnail, name, size); multi-file selections render a stacked deck of up to three cards and the combined size.
+- **Tool ring (`Shift + Ctrl` drag by default)**: One-gesture tools for that file type; **Send** is always appended last.
+- **Configurable shortcuts**: **Settings → Shortcuts** edits the three global capture bindings plus the two drag modifiers for Convert files and File tools, with a one-click restore to defaults.
 - **Polar hit-testing**: Outer radius `310`, inner radius `128` (a `760 px` stage); inside `92 px` is cancel. Near a screen edge the whole ring slides onto the monitor under the pointer.
 - **Drop discipline**: Only the three main-window buttons (Convert files, File tools, OCR) accept drops. A button that cannot serve the dragged file is disabled for the gesture with a prohibition cursor; OCR only accepts images; File tools is always active.
 

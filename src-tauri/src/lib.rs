@@ -18,13 +18,14 @@ mod result_card;
 mod runtime;
 mod settings;
 mod share;
+mod shortcuts;
 mod update;
 mod windowing;
 
 use std::{
     process::Child,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
         Mutex, OnceLock,
     },
 };
@@ -34,7 +35,7 @@ use tauri::{
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager, RunEvent, WindowEvent,
 };
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use models::{CaptureSessionInfo, EditorInfo};
 use recording::RecordingSession;
@@ -66,6 +67,12 @@ pub struct AppState {
     /// The app that was frontmost before a capture began, restored when Shift
     /// had no panel to put back.
     pub capture_return_app: Mutex<Option<i32>>,
+    /// The shortcuts in effect, shared with the global-shortcut handler and the
+    /// native drag monitors.
+    pub shortcuts: Mutex<settings::Shortcuts>,
+    /// Modifier masks read by the Windows drag monitor at polling cadence.
+    pub formats_mask: AtomicU8,
+    pub tools_mask: AtomicU8,
 }
 
 /// The language the native tray is showing. The webview sends this before any
@@ -102,6 +109,9 @@ impl Default for AppState {
             pinned_image: Mutex::new(None),
             capture_restore: Mutex::new(Vec::new()),
             capture_return_app: Mutex::new(None),
+            shortcuts: Mutex::new(settings::Shortcuts::default()),
+            formats_mask: AtomicU8::new(shortcuts::SHIFT),
+            tools_mask: AtomicU8::new(shortcuts::SHIFT | shortcuts::CONTROL),
         }
     }
 }
@@ -185,13 +195,48 @@ fn toggle_recording(app: &AppHandle) {
 /// The tray belongs to Rust, so it cannot read the language from the webview
 /// bundle. Build it from the in-memory language; never touch settings.json from
 /// the native UI path.
+fn current_shortcuts(app: &AppHandle) -> settings::Shortcuts {
+    app.try_state::<AppState>()
+        .and_then(|state| state.shortcuts.lock().ok().map(|value| value.clone()))
+        .unwrap_or_default()
+}
+
+fn store_shortcuts(app: &AppHandle, shortcuts: &settings::Shortcuts) {
+    let (formats, tools) = crate::shortcuts::drag_masks(shortcuts);
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut current) = state.shortcuts.lock() {
+            *current = shortcuts.clone();
+        }
+        state.formats_mask.store(formats, Ordering::Relaxed);
+        state.tools_mask.store(tools, Ordering::Relaxed);
+    }
+}
+
 fn tray_menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let titles = locale::tray_titles(language);
+    let shortcuts = current_shortcuts(app);
     let open = MenuItem::with_id(app, "open", titles.open, true, None::<&str>)?;
-    let fullscreen =
-        MenuItem::with_id(app, "fullscreen", titles.fullscreen, true, Some("Shift+4"))?;
-    let capture = MenuItem::with_id(app, "capture", titles.capture, true, Some("Shift+2"))?;
-    let record = MenuItem::with_id(app, "record", titles.record, true, Some("Shift+3"))?;
+    let fullscreen = MenuItem::with_id(
+        app,
+        "fullscreen",
+        titles.fullscreen,
+        true,
+        Some(shortcuts.fullscreen.as_str()),
+    )?;
+    let capture = MenuItem::with_id(
+        app,
+        "capture",
+        titles.capture,
+        true,
+        Some(shortcuts.capture.as_str()),
+    )?;
+    let record = MenuItem::with_id(
+        app,
+        "record",
+        titles.record,
+        true,
+        Some(shortcuts.record.as_str()),
+    )?;
     let ocr = MenuItem::with_id(app, "ocr", titles.ocr, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", titles.quit, true, Some("CmdOrCtrl+Q"))?;
@@ -283,50 +328,127 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 /// hotkey to whichever client registered it first, so the survivor must register again.
 #[tauri::command]
 async fn reclaim_hotkeys(app: AppHandle) -> hotkeys::HotkeyStatus {
+    let fallback = current_shortcuts(&app);
     tauri::async_runtime::spawn_blocking(move || {
         // Take the instance lock as well, so this copy is the owner once the
         // others die.
         let _ = hotkeys::acquire_instance(&app);
-        for shortcut in hotkeys::HOTKEYS {
-            let _ = app.global_shortcut().unregister(shortcut);
+        let current = current_shortcuts(&app);
+        for binding in crate::shortcuts::globals(&current) {
+            if let Ok(shortcut) = binding.parse::<Shortcut>() {
+                let _ = app.global_shortcut().unregister(shortcut);
+            }
         }
         let _ = register_shortcuts(&app);
-        hotkeys::status()
+        hotkeys::status(&current_shortcuts(&app))
     })
     .await
-    .unwrap_or_else(|_| hotkeys::status())
+    .unwrap_or_else(|_| hotkeys::status(&fallback))
 }
 
-fn shortcut_action(shortcut: &Shortcut) -> Option<&'static str> {
-    // Shift alone, not Shift with something else: the matcher rejects a shortcut
-    // when a modifier beyond the expected ones is held, so these three do not
-    // also answer to Ctrl+Shift or Alt+Shift.
-    if shortcut.matches(Modifiers::SHIFT, Code::Digit4) {
+fn shortcut_action_for(
+    shortcuts: &settings::Shortcuts,
+    shortcut: &Shortcut,
+) -> Option<&'static str> {
+    let matches = |binding: &str| {
+        binding
+            .parse::<Shortcut>()
+            .map(|parsed| parsed == *shortcut)
+            .unwrap_or(false)
+    };
+    if matches(&shortcuts.fullscreen) {
         Some("fullscreen")
-    } else if shortcut.matches(Modifiers::SHIFT, Code::Digit2) {
+    } else if matches(&shortcuts.capture) {
         Some("capture")
-    } else if shortcut.matches(Modifiers::SHIFT, Code::Digit3) {
+    } else if matches(&shortcuts.record) {
         Some("record")
     } else {
         None
     }
 }
 
-fn register_shortcuts(app: &AppHandle) -> tauri::Result<()> {
-    let mut all_ok = true;
-    for shortcut in hotkeys::HOTKEYS {
+fn shortcut_action(app: &AppHandle, shortcut: &Shortcut) -> Option<&'static str> {
+    shortcut_action_for(&current_shortcuts(app), shortcut)
+}
+
+fn register_global_shortcuts(
+    app: &AppHandle,
+    shortcuts: &settings::Shortcuts,
+) -> Result<(), String> {
+    let mut registered = Vec::new();
+    for binding in crate::shortcuts::globals(shortcuts) {
+        let shortcut = binding
+            .parse::<Shortcut>()
+            .map_err(|_| "errShortcutInvalid".to_string())?;
         match app.global_shortcut().register(shortcut) {
             Ok(()) => {
-                eprintln!("Registered global shortcut: {shortcut}");
+                eprintln!("Registered global shortcut: {binding}");
+                registered.push(shortcut);
             }
             Err(error) => {
-                eprintln!("Could not register global shortcut {shortcut}: {error}");
-                all_ok = false;
+                eprintln!("Could not register global shortcut {binding}: {error}");
+                for done in registered {
+                    let _ = app.global_shortcut().unregister(done);
+                }
+                return Err("errShortcutUnavailable".into());
             }
         }
     }
-    hotkeys::refresh_live(all_ok);
     Ok(())
+}
+
+fn register_shortcuts(app: &AppHandle) -> tauri::Result<()> {
+    let current = current_shortcuts(app);
+    let ok = register_global_shortcuts(app, &current).is_ok();
+    hotkeys::refresh_live(ok);
+    Ok(())
+}
+
+fn reconfigure_global_shortcuts(
+    app: &AppHandle,
+    old: &settings::Shortcuts,
+    next: &settings::Shortcuts,
+) -> Result<(), String> {
+    for binding in crate::shortcuts::globals(old) {
+        if let Ok(shortcut) = binding.parse::<Shortcut>() {
+            let _ = app.global_shortcut().unregister(shortcut);
+        }
+    }
+    match register_global_shortcuts(app, next) {
+        Ok(()) => {
+            hotkeys::refresh_live(true);
+            Ok(())
+        }
+        Err(error) => {
+            let restored = register_global_shortcuts(app, old).is_ok();
+            hotkeys::refresh_live(restored);
+            Err(error)
+        }
+    }
+}
+
+#[tauri::command]
+async fn set_shortcuts(
+    app: AppHandle,
+    shortcuts: settings::Shortcuts,
+) -> Result<settings::SettingsSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let next = crate::shortcuts::normalize(&shortcuts)?;
+        let old = current_shortcuts(&app);
+        reconfigure_global_shortcuts(&app, &old, &next)?;
+        if let Err(error) = settings::save_shortcuts(&app, next.clone()) {
+            let _ = reconfigure_global_shortcuts(&app, &next, &old);
+            return Err(error);
+        }
+        store_shortcuts(&app, &next);
+        if let Err(error) = refresh_tray_language(&app) {
+            eprintln!("Could not refresh the tray shortcuts: {error}");
+        }
+        drag_bridge::refresh_shortcuts(&app);
+        settings::snapshot(&app)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Runs one file action without starting Tauri. This exists for unattended
@@ -400,7 +522,7 @@ pub fn run() {
             if event.state() != ShortcutState::Pressed {
                 return;
             }
-            match shortcut_action(shortcut) {
+            match shortcut_action(app, shortcut) {
                 Some("capture") => start_capture_from_event(app, "screenshot"),
                 Some("fullscreen") => start_fullscreen_capture(app),
                 Some("record") => toggle_recording(app),
@@ -475,6 +597,7 @@ pub fn run() {
             recording::recording_status,
             hotkeys::hotkey_status,
             reclaim_hotkeys,
+            set_shortcuts,
             hotkeys::quit_other_instances,
             editor::get_editor_session,
             editor::close_editor,
@@ -520,6 +643,9 @@ pub fn run() {
 
             // Restore the persisted switch before the drag monitors start.
             let persisted = settings::load(app.handle());
+            let persisted_shortcuts =
+                shortcuts::normalize(&persisted.shortcuts).unwrap_or_default();
+            store_shortcuts(app.handle(), &persisted_shortcuts);
             if let Some(state) = app.try_state::<AppState>() {
                 state
                     .drag_enabled
@@ -584,23 +710,27 @@ mod tests {
 
     #[test]
     fn global_shortcuts_use_parsed_hotkeys() {
-        let capture = Shortcut::from_str("Shift+2").unwrap();
-        let record = Shortcut::from_str("Shift+3").unwrap();
-        let fullscreen = Shortcut::from_str("Shift+4").unwrap();
-        assert_eq!(shortcut_action(&capture), Some("capture"));
-        assert_eq!(shortcut_action(&record), Some("record"));
-        assert_eq!(shortcut_action(&fullscreen), Some("fullscreen"));
+        let shortcuts = settings::Shortcuts::default();
+        let capture = Shortcut::from_str("Shift+Control+2").unwrap();
+        let record = Shortcut::from_str("Shift+Control+3").unwrap();
+        let fullscreen = Shortcut::from_str("Shift+Control+4").unwrap();
+        assert_eq!(shortcut_action_for(&shortcuts, &capture), Some("capture"));
+        assert_eq!(shortcut_action_for(&shortcuts, &record), Some("record"));
+        assert_eq!(
+            shortcut_action_for(&shortcuts, &fullscreen),
+            Some("fullscreen")
+        );
     }
 
     #[test]
-    fn the_capture_hotkeys_answer_to_shift_alone() {
-        // Shift+2/3/4 are the keys that type @, # and $ on a US layout. Holding
-        // anything else with them has to leave the shortcut alone, or typing a
-        // symbol anywhere in the system would take a screenshot instead.
-        for binding in ["Control+Shift+2", "Alt+Shift+2", "Super+Shift+2"] {
+    fn the_capture_hotkeys_answer_to_their_exact_combination() {
+        // The capture defaults include Control so they do not collide with
+        // shifted digits on a US layout; the old Shift-only binding must not
+        // keep capturing.
+        for binding in ["Shift+2", "Alt+Shift+2", "Super+Shift+2"] {
             let shortcut = Shortcut::from_str(binding).unwrap();
             assert_eq!(
-                shortcut_action(&shortcut),
+                shortcut_action_for(&settings::Shortcuts::default(), &shortcut),
                 None,
                 "{binding} must not trigger a capture"
             );
@@ -611,14 +741,29 @@ mod tests {
     fn the_registered_hotkeys_are_the_three_the_ui_shows() {
         // One list drives both the tray labels and what gets registered, so a
         // change to the bindings cannot leave the menu describing something else.
-        assert_eq!(hotkeys::HOTKEYS, ["Shift+2", "Shift+3", "Shift+4"]);
-        for binding in hotkeys::HOTKEYS {
+        let shortcuts = settings::Shortcuts::default();
+        let registered = shortcuts::globals(&shortcuts);
+        assert_eq!(
+            registered,
+            ["shift+control+2", "shift+control+3", "shift+control+4"]
+        );
+        for binding in registered {
             let shortcut = Shortcut::from_str(binding).unwrap();
             assert!(
-                shortcut_action(&shortcut).is_some(),
+                shortcut_action_for(&shortcuts, &shortcut).is_some(),
                 "{binding} is offered in the menu but does nothing"
             );
         }
+    }
+
+    #[test]
+    fn a_changed_binding_moves_the_action() {
+        let mut shortcuts = settings::Shortcuts::default();
+        shortcuts.capture = "shift+control+8".into();
+        let old = Shortcut::from_str("Shift+Control+2").unwrap();
+        let new = Shortcut::from_str("Shift+Control+8").unwrap();
+        assert_eq!(shortcut_action_for(&shortcuts, &old), None);
+        assert_eq!(shortcut_action_for(&shortcuts, &new), Some("capture"));
     }
 
     #[test]
@@ -626,7 +771,10 @@ mod tests {
         // The radial menu is driven by chosen files, so no hotkey reads the
         // file manager selection any more.
         assert_eq!(
-            shortcut_action(&Shortcut::from_str("Alt+Shift+Space").unwrap()),
+            shortcut_action_for(
+                &settings::Shortcuts::default(),
+                &Shortcut::from_str("Alt+Shift+Space").unwrap()
+            ),
             None
         );
     }

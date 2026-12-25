@@ -20,6 +20,7 @@ import {
   FolderOpen,
   FolderSearch,
   FileOutput,
+  Keyboard,
   LoaderCircle,
   Maximize,
   MoveRight,
@@ -59,6 +60,7 @@ import {
 } from "../lib/dropCapabilities";
 import { SetupPanel } from "./SetupPanel";
 import { SharePanel } from "./SharePanel";
+import { ShortcutSettingsPanel } from "./ShortcutSettingsPanel";
 import { UpdatePanel } from "./UpdatePanel";
 import { useUpdateFlow } from "../lib/useUpdate";
 import {
@@ -75,12 +77,14 @@ import {
 import { dragOutPayload } from "../lib/dragOut";
 import { fileDragImage } from "../lib/dragImage";
 import { history } from "../lib/history";
+import { DEFAULT_SHORTCUTS, formatShortcut } from "../lib/shortcuts";
 import type {
   AppSettings,
   HotkeyStatus,
   RuntimeComponent,
   RuntimeInfo,
   ShareTransfer,
+  Shortcuts,
   SwitchState,
   SwitchUpdate,
   WriteCheck,
@@ -118,9 +122,10 @@ const FALLBACK_SETTINGS: AppSettings = {
   updateFeedUrl: "",
   wedgeOrders: {},
   setupReviewed: false,
+  shortcuts: DEFAULT_SHORTCUTS,
 };
 
-type SettingsTab = "system" | "runtime" | "updates";
+type SettingsTab = "system" | "shortcuts" | "runtime" | "updates";
 
 const DROP_ICONS = [
   { icon: FileType, tone: "pdf" },
@@ -530,6 +535,18 @@ export function MainWindow() {
       setSettings(await task());
     } catch (error) {
       flash(t(messageFrom(error)), FEEDBACK.error);
+    }
+  }
+
+  async function saveShortcuts(next: Shortcuts) {
+    try {
+      setSettings(await api.setShortcuts(next));
+      void refreshHotkeys();
+      flash(t("shortcutSaved"), FEEDBACK.done);
+      return true;
+    } catch (error) {
+      flash(t(messageFrom(error)), FEEDBACK.error);
+      return false;
     }
   }
 
@@ -1000,8 +1017,8 @@ export function MainWindow() {
           <span className="home-brand-sub">Your Files</span>
         </div>
         <div className="home-bar-actions">
-          {/* Area screenshot, area recording, full screen — Shift+2, Shift+3,
-              Shift+4, the order the tray menu and the docs list them in. */}
+          {/* Area screenshot, area recording, full screen — the order the tray
+              menu and the docs list them in. Labels follow the saved bindings. */}
           <Button
             variant="secondary"
             size="md"
@@ -1011,7 +1028,9 @@ export function MainWindow() {
           >
             {busy === "capture" ? <LoaderCircle size={17} className="spin" /> : <ScanLine size={17} />}
             {t("capture")}
-            <Kbd size="sm">{IS_MAC ? "⇧2" : "Shift+2"}</Kbd>
+            <Kbd size="sm">
+              {formatShortcut(settings?.shortcuts.capture ?? DEFAULT_SHORTCUTS.capture, IS_MAC)}
+            </Kbd>
           </Button>
           <Button
             variant="secondary"
@@ -1022,7 +1041,9 @@ export function MainWindow() {
           >
             {busy === "record" ? <LoaderCircle size={17} className="spin" /> : <Circle size={16} />}
             {t("record")}
-            <Kbd size="sm">{IS_MAC ? "⇧3" : "Shift+3"}</Kbd>
+            <Kbd size="sm">
+              {formatShortcut(settings?.shortcuts.record ?? DEFAULT_SHORTCUTS.record, IS_MAC)}
+            </Kbd>
           </Button>
           <Button
             variant="secondary"
@@ -1036,7 +1057,9 @@ export function MainWindow() {
               <Maximize size={17} />
             )}
             {t("fullScreen")}
-            <Kbd size="sm">{IS_MAC ? "⇧4" : "Shift+4"}</Kbd>
+            <Kbd size="sm">
+              {formatShortcut(settings?.shortcuts.fullscreen ?? DEFAULT_SHORTCUTS.fullscreen, IS_MAC)}
+            </Kbd>
           </Button>
           <IconButton
             label={t("settings")}
@@ -1413,9 +1436,11 @@ export function MainWindow() {
             <h2>
               {settingsTab === "system"
                 ? t("systemSettings")
-                : settingsTab === "runtime"
-                  ? t("runtimeComponents")
-                  : t("updates")}
+                : settingsTab === "shortcuts"
+                  ? t("shortcuts")
+                  : settingsTab === "runtime"
+                    ? t("runtimeComponents")
+                    : t("updates")}
             </h2>
           </div>
         </header>
@@ -1433,6 +1458,19 @@ export function MainWindow() {
           >
             <Settings2 size={16} />
             {t("systemSettings")}
+          </Button>
+          <Button
+            id="settings-tab-shortcuts"
+            variant="tab"
+            size="md"
+            active={settingsTab === "shortcuts"}
+            role="tab"
+            aria-selected={settingsTab === "shortcuts"}
+            aria-controls="settings-panel-shortcuts"
+            onClick={() => setSettingsTab("shortcuts")}
+          >
+            <Keyboard size={16} />
+            {t("shortcuts")}
           </Button>
           <Button
             id="settings-tab-runtime"
@@ -1488,6 +1526,19 @@ export function MainWindow() {
                       }
                     : null
                 }
+              />
+            </div>
+          ) : settingsTab === "shortcuts" ? (
+            <div
+              className="home-settings-panel"
+              id="settings-panel-shortcuts"
+              role="tabpanel"
+              aria-labelledby="settings-tab-shortcuts"
+            >
+              <ShortcutSettingsPanel
+                shortcuts={settings?.shortcuts ?? DEFAULT_SHORTCUTS}
+                onSave={saveShortcuts}
+                onError={(code) => flash(t(code), FEEDBACK.error)}
               />
             </div>
           ) : settingsTab === "system" ? (

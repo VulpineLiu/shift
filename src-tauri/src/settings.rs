@@ -33,6 +33,30 @@ pub enum FileOutputMode {
     Custom,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Shortcuts {
+    pub capture: String,
+    pub record: String,
+    pub fullscreen: String,
+    /// Modifier-only shortcut held while dragging a file, e.g. `shift`.
+    pub formats: String,
+    /// Modifier-only shortcut held while dragging a file, e.g. `shift+control`.
+    pub tools: String,
+}
+
+impl Default for Shortcuts {
+    fn default() -> Self {
+        Self {
+            capture: "shift+control+2".into(),
+            record: "shift+control+3".into(),
+            fullscreen: "shift+control+4".into(),
+            formats: "shift".into(),
+            tools: "shift+control".into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
@@ -60,6 +84,7 @@ pub struct AppSettings {
     /// True once the guided first-run checks have been shown or dismissed. Stored
     /// with the other settings so a second copy on the same account does not nag.
     pub setup_reviewed: bool,
+    pub shortcuts: Shortcuts,
 }
 
 impl Default for AppSettings {
@@ -78,6 +103,7 @@ impl Default for AppSettings {
             last_update_check_day: 0,
             wedge_orders: HashMap::new(),
             setup_reviewed: false,
+            shortcuts: Shortcuts::default(),
         }
     }
 }
@@ -98,6 +124,7 @@ pub struct SettingsSnapshot {
     pub update_feed_url: String,
     pub wedge_orders: HashMap<String, Vec<String>>,
     pub setup_reviewed: bool,
+    pub shortcuts: Shortcuts,
     pub default_file_output_dir: String,
     pub default_screenshot_dir: String,
     pub default_recording_dir: String,
@@ -288,6 +315,7 @@ pub fn snapshot(app: &AppHandle) -> Result<SettingsSnapshot, String> {
         update_feed_url: crate::update::manifest_url(),
         wedge_orders: settings.wedge_orders.clone(),
         setup_reviewed: settings.setup_reviewed,
+        shortcuts: crate::shortcuts::normalize(&settings.shortcuts).unwrap_or_default(),
         default_file_output_dir: default_directory(app, "files")?
             .to_string_lossy()
             .to_string(),
@@ -412,6 +440,13 @@ pub fn note_update_check(app: &AppHandle) {
         settings.last_update_check_day = unix_day();
         Ok(())
     });
+}
+
+pub fn save_shortcuts(app: &AppHandle, shortcuts: Shortcuts) -> Result<(), String> {
+    update_settings(app, |settings| {
+        settings.shortcuts = shortcuts;
+        Ok(())
+    })
 }
 
 // These commands run off the main thread: every one of them touches the disk
@@ -626,6 +661,15 @@ mod tests {
         assert!(!restored.setup_reviewed);
         assert!(restored.auto_reveal);
         assert!(!AppSettings::default().setup_reviewed);
+    }
+
+    #[test]
+    fn older_settings_get_the_new_default_shortcuts() {
+        let older = r#"{"fileOutputMode":"alongside","autoReveal":true,"language":"en"}"#;
+        let restored: AppSettings = serde_json::from_str(older).unwrap();
+        assert_eq!(restored.shortcuts, Shortcuts::default());
+        assert_eq!(restored.shortcuts.capture, "shift+control+2");
+        assert_eq!(restored.shortcuts.tools, "shift+control");
     }
 
     #[test]

@@ -1,5 +1,7 @@
 use std::thread;
 
+#[cfg(target_os = "windows")]
+use std::sync::atomic::Ordering;
 #[cfg(target_os = "macos")]
 use std::{
     io::{BufRead, BufReader},
@@ -90,11 +92,18 @@ pub fn spawn(app: &AppHandle) {
             eprintln!("Shift drag bridge was not found. Shift-drag will be unavailable.");
             return;
         };
-        let mut child = match crate::process::command(path)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-        {
+        let (formats_mask, tools_mask) = {
+            let state = app.state::<AppState>();
+            (
+                state
+                    .formats_mask
+                    .load(std::sync::atomic::Ordering::Relaxed),
+                state.tools_mask.load(std::sync::atomic::Ordering::Relaxed),
+            )
+        };
+        let mut command = crate::process::command(path);
+        command.args([formats_mask.to_string(), tools_mask.to_string()]);
+        let mut child = match command.stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
             Ok(child) => child,
             Err(error) => {
                 eprintln!("Could not start Shift drag bridge: {error}");
@@ -120,13 +129,34 @@ pub fn spawn(app: &AppHandle) {
     }
 }
 
+/// Restart the macOS drag bridge so it picks up new modifier masks. Windows reads
+/// the masks from `AppState` on every poll, so there is nothing to restart there.
+pub fn refresh_shortcuts(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(state) = app.try_state::<AppState>() {
+            if let Ok(mut bridge) = state.bridge.lock() {
+                if let Some(mut child) = bridge.take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+            }
+        }
+        spawn(app);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn spawn_windows_monitor(app: &AppHandle) {
     use windows_sys::Win32::{
         Foundation::POINT,
         UI::{
             Input::KeyboardAndMouse::{
-                GetAsyncKeyState, VK_LBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT,
+                GetAsyncKeyState, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_RBUTTON, VK_SHIFT,
             },
             WindowsAndMessaging::{
                 GetCursorPos, GetSystemMetrics, SM_CXDRAG, SM_CYDRAG, SM_SWAPBUTTON,
@@ -190,8 +220,13 @@ fn spawn_windows_monitor(app: &AppHandle) {
             reported_foreground = false;
 
             let shift = unsafe { GetAsyncKeyState(VK_SHIFT as i32) } as u16 & 0x8000 != 0;
-            // Keep the drag gesture consistent with the Alt+Shift global shortcuts.
+            let control = unsafe { GetAsyncKeyState(VK_CONTROL as i32) } as u16 & 0x8000 != 0;
             let alt = unsafe { GetAsyncKeyState(VK_MENU as i32) } as u16 & 0x8000 != 0;
+            let pressed = (if shift { 1 } else { 0 })
+                | (if control { 2 } else { 0 })
+                | (if alt { 4 } else { 0 });
+            let formats_mask = app.state::<AppState>().formats_mask.load(Ordering::Relaxed);
+            let tools_mask = app.state::<AppState>().tools_mask.load(Ordering::Relaxed);
             let threshold_x = unsafe { GetSystemMetrics(SM_CXDRAG) }.max(4);
             let threshold_y = unsafe { GetSystemMetrics(SM_CYDRAG) }.max(4);
 
@@ -205,10 +240,10 @@ fn spawn_windows_monitor(app: &AppHandle) {
                     continue;
                 }
                 reported_disabled = false;
-                if !shift {
+                let Some(mode) = ring_mode(pressed, formats_mask, tools_mask) else {
                     thread::sleep(monitor_pause(enabled, armed));
                     continue;
-                }
+                };
                 if (point.x - down.x).abs() <= threshold_x
                     && (point.y - down.y).abs() <= threshold_y
                 {
@@ -216,9 +251,8 @@ fn spawn_windows_monitor(app: &AppHandle) {
                     continue;
                 }
                 armed = true;
-                tools_mode = alt;
+                tools_mode = mode == "tools";
                 let (x, y) = physical_to_logical(&app, point);
-                let mode = if tools_mode { "tools" } else { "formats" };
                 match show_radial(&app, Vec::new(), mode, Some((x, y)), true) {
                     Ok(_) => eprintln!(
                         "shift: armed {mode} ring at logical ({x:.0}, {y:.0}) from physical ({}, {}) with threshold {threshold_x}x{threshold_y}",
@@ -226,21 +260,37 @@ fn spawn_windows_monitor(app: &AppHandle) {
                     ),
                     Err(error) => eprintln!("shift: could not open the {mode} ring: {error}"),
                 }
-            } else if shift && alt != tools_mode {
-                tools_mode = alt;
-                let mode = if tools_mode { "tools" } else { "formats" };
-                let state = app.state::<AppState>();
-                if let Ok(mut current) = state.radial_mode.lock() {
-                    *current = mode.to_string();
-                }
-                if let Some(window) = app.get_webview_window("radial") {
-                    let _ = window.emit("radial://mode", mode);
+            } else if let Some(mode) = ring_mode(pressed, formats_mask, tools_mask) {
+                let next_tools = mode == "tools";
+                if next_tools != tools_mode {
+                    tools_mode = next_tools;
+                    let state = app.state::<AppState>();
+                    if let Ok(mut current) = state.radial_mode.lock() {
+                        *current = mode.to_string();
+                    }
+                    if let Some(window) = app.get_webview_window("radial") {
+                        let _ = window.emit("radial://mode", mode);
+                    }
                 }
             }
 
             thread::sleep(monitor_pause(enabled, armed));
         }
     });
+}
+
+/// Which ring, if any, the currently held modifier mask selects.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn ring_mode(pressed: u8, formats: u8, tools: u8) -> Option<&'static str> {
+    if pressed == 0 {
+        None
+    } else if pressed == formats {
+        Some("formats")
+    } else if pressed == tools {
+        Some("tools")
+    } else {
+        None
+    }
 }
 
 /// How long the Windows gesture watch sleeps before reading the mouse again.
@@ -645,5 +695,22 @@ mod tests {
             monitor_pause(false, true),
             std::time::Duration::from_millis(33)
         );
+    }
+
+    #[test]
+    fn the_held_modifiers_select_the_configured_ring() {
+        // Shift opens formats; adding Ctrl switches to tools, and releasing it
+        // switches back. Any other combination leaves the current ring alone.
+        assert_eq!(ring_mode(1, 1, 3), Some("formats"));
+        assert_eq!(ring_mode(3, 1, 3), Some("tools"));
+        assert_eq!(ring_mode(2, 1, 3), None);
+        assert_eq!(ring_mode(0, 1, 3), None);
+    }
+
+    #[test]
+    fn custom_drag_bindings_are_honoured() {
+        assert_eq!(ring_mode(2, 2, 6), Some("formats"));
+        assert_eq!(ring_mode(6, 2, 6), Some("tools"));
+        assert_eq!(ring_mode(1, 2, 6), None);
     }
 }

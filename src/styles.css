@@ -1775,6 +1775,82 @@ body[data-view="editor"] {
   min-height: 100%;
 }
 
+.shortcut-intro {
+  margin: 8px 0 0;
+  color: #9a7b69;
+  font-size: var(--text-2xs);
+  line-height: 1.55;
+}
+
+.shortcut-list {
+  margin-top: 14px;
+  border-top: 1px solid rgba(91, 55, 35, 0.08);
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 58px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(91, 55, 35, 0.08);
+}
+
+.shortcut-row-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shortcut-row-label {
+  color: #43291d;
+  font-size: var(--text-sm);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.shortcut-row-hint {
+  color: #a2887a;
+  font-size: var(--text-3xs);
+}
+
+.shortcut-record-button.ui-button {
+  flex: none;
+  display: block;
+  min-width: 108px;
+  max-width: 180px;
+  height: 32px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: 9px;
+  color: #43291d;
+  font-size: var(--text-2xs);
+  font-weight: 650;
+  line-height: 30px;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shortcut-row.is-recording .shortcut-row-label {
+  color: var(--ui-accent-strong);
+}
+
+.shortcut-record-button.is-recording.ui-button {
+  border-color: rgba(242, 106, 51, 0.55);
+  color: var(--ui-accent-strong);
+  background: rgba(242, 106, 51, 0.08);
+  box-shadow: 0 0 0 3px rgba(242, 106, 51, 0.12);
+}
+
+.shortcut-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
 .settings-output {
   margin-top: 12px;
   padding: 13px;

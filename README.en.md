@@ -6,7 +6,7 @@ A radial file workspace for macOS and Windows. Built with Rust, React + TypeScri
 
 ## Features
 
-- **Radial file workspace**: Hold `Shift` while dragging a file to open the format ring, or `Option + Shift` (`Alt + Shift` on Windows) for the tool ring. Wedges only offer targets the file can actually become (never repeating the source format); multi-file selections stack and process in one gesture, with merge for 2+ images or PDFs.
+- **Radial file workspace**: Hold `Shift` while dragging a file to open the format ring, or `Shift + Ctrl` for the tool ring (defaults, editable in **Settings → Shortcuts**). Wedges only offer targets the file can actually become (never repeating the source format); multi-file selections stack and process in one gesture, with merge for 2+ images or PDFs.
 - **Local processing for every type**: Convert images, video, audio, PDF, Word/Markdown documents, PPTX and spreadsheets, plus tools for compression, background cutout, rotation and metadata stripping. Results land beside the source with descriptive suffixes and never overwrite — a numeric suffix is appended on collision.
 - **Capture, recording & annotation**: Frozen-screen area capture, full-screen capture with a pixel loupe and colour readout, area recording with a floating timer; annotate with arrows, boxes, highlight, pixelate, black-bar redact, stamps and cutout, backed by a persistent Recent history library.
 - **Offline OCR & privacy**: English and Simplified Chinese OCR run locally through a bundled Tesseract WASM engine and traineddata with zero network access. Conversion, compression and cutout stay on-device; no account, no cloud upload.

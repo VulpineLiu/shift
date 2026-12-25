@@ -55,8 +55,8 @@ fallback; no ARM64 or portable package is produced.
 ## Runtime behavior
 
 - Hold `Shift` while starting a file drag, then move past the Windows drag threshold. Shift places a transparent radial window under the pointer and receives the native OLE drop.
-- Hold `Alt + Shift` for the tool ring.
-- Global shortcuts use `Alt + Shift + 2`, `Alt + Shift + 3`, and `Alt + Shift + 4`.
+- Add `Ctrl` for the tool ring, so the default drag shortcuts are `Shift` for formats and `Shift + Ctrl` for tools.
+- Global shortcuts default to `Shift + Ctrl + 2`, `Shift + Ctrl + 3`, and `Shift + Ctrl + 4`. All five bindings are editable under **Settings → Shortcuts** and can be restored to defaults there.
 - The first screen capture uses the same local-only processing paths as macOS; no cloud service is involved.
 - Revealing a result uses `SHOpenFolderAndSelectItems`, so an Explorer window
   already showing that folder is reused. `explorer /select,…` opens a fresh
