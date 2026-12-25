@@ -1789,7 +1789,7 @@ mod tests {
     #[test]
     fn both_readmes_document_the_real_discovery_address() {
         let expected = format!("{GROUP}:{BEACON_PORT}");
-        for readme in ["../README.md", "../README.zh-CN.md"] {
+        for readme in ["../README.md", "../README.en.md"] {
             let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(readme);
             let Ok(text) = std::fs::read_to_string(&path) else {
                 continue;

@@ -1,264 +1,178 @@
-# Changelog
+# 版本说明
 
-All notable changes to Shift are recorded here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Shift is at `0.x`,
-so a minor bump may still change behaviour.
+**中文** | [English](CHANGELOG.en.md)
 
-Installers and the update manifest live on the `releases` branch of the upstream
-repository, not in the source tree. See [`docs/INSTALL.md`](docs/INSTALL.md)
-for installation and [`docs/RELEASE.md`](docs/RELEASE.md) for the channel
-itself.
+Shift 所有重要变更都记录在此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。Shift 当前处于 `0.x` 阶段，次版本号变化仍可能调整行为。
+
+安装包与更新清单托管在上游仓库的 `releases` 分支（以及 GitHub Releases），不在源码树中。安装方式见 [`docs/INSTALL.md`](docs/INSTALL.md)，更新通道说明见 [`docs/RELEASE.md`](docs/RELEASE.md)。
 
 ## 0.1.17 — 2026-12-22
 
-### Added
+### 新增
 
-- The capture shortcuts are now `Shift+2` for an area screenshot, `Shift+3` for an
-  area recording and `Shift+4` for full screen, and the main window, the tray menu
-  and the docs all list them in that order. They answer to Shift alone: holding
-  `Ctrl` or `Alt` with a digit leaves them alone, so typing a symbol is not mistaken
-  for a capture.
-- A finished selection can be adjusted instead of redrawn: the four edges and four
-  corners each resize it, and dragging the middle moves it. The cursor says which
-  before the click, and a grip lights up when the pointer is near it.
-- The capture overlay magnifies what is under the cursor and reads its colour,
-  both from the frozen frame, so aiming at small text no longer means guessing.
-- The selection can be adjusted after the drag: the arrow keys move it a pixel at
-  a time, `Shift` with them resizes, `Alt` covers ten, and a double click takes the
-  shot. Both are named in the hint the overlay starts with.
+- 截图快捷键改为 `Shift+2` 区域截图、`Shift+3` 区域录屏、`Shift+4` 全屏截图，主窗口、托盘菜单与文档统一按此顺序展示。它们只响应 Shift 本身：按住 `Ctrl` 或 `Alt` 再按数字键不会触发，避免把输入符号误判为截图。
+- 框选完成后可直接调整而不必重画：四条边与四个角各自调整大小，拖动中部移动位置；点击前光标即提示对应动作，靠近时抓手高亮。
+- 截图遮罩会放大光标下的像素并显示颜色值，两者均取自冻结画面，瞄准小字时不必再靠猜。
+- 框选支持键盘微调：方向键每次移动 1 像素，加 `Shift` 缩放，`Alt` 步进 10 像素，双击直接拍摄；遮罩初始提示中也会写明这些操作。
 
-### Changed
+### 变更
 
-- Windows that are hidden between uses suspend their web content, so the panel,
-  the ring, the editor and the recorder stop holding a live renderer while they are
-  not on screen. The capture overlay is exempt: it is created hidden and its script
-  has to run before the frame is shown, or the first shot would come up empty.
-- Windows captures read the DWM composition surface instead of the desktop DC.
-  `BitBlt` returns an all-black surface inside a remote-desktop session, which
-  produced a screenshot that reported success and held nothing; the duplication
-  API is what Snipaste and OBS use for the same reason. `BitBlt` remains as the
-  fallback for the machines and moments where the channel cannot be opened.
-- A capture that comes back empty is retried once before it is reported, so a
-  session that is still reconnecting no longer yields a black screenshot.
-- The overlay is kept out of the next capture entirely, and its open-window
-  transition is disabled, which removes the flash over a frame that was already
-  drawn.
-- Small selections are read by the text recogniser at two magnifications and the
-  better reading is kept; whole document pages are read once, so reading a long
-  PDF is not slowed down.
-- Text the recogniser splits character by character is rejoined: spaces between
-  CJK characters are dropped, while spaces that mean something — a line break, an
-  indent, or a Japanese or Korean word boundary — are left alone.
+- 使用间隙被隐藏的窗口会挂起其 web 内容，因此主面板、圆环、编辑器和录屏器不在屏幕上时不再占用活跃的渲染进程。截图遮罩例外：它创建时处于隐藏状态，必须先运行脚本才能在显示帧时正常截图，否则第一张截图会为空。
+- Windows 截图改为读取 DWM 合成表面而非桌面 DC。在远程桌面会话中 `BitBlt` 会返回全黑表面（截图报告成功但内容为空），桌面复制 API 与 Snipaste、OBS 采用同样的方案；在通道无法打开的环境或时刻仍保留 `BitBlt` 回退。
+- 捕获结果为空时会先自动重试一次再上报，避免会话仍在重连时产出黑屏截图。
+- 截图遮罩完全不再进入下一次捕获画面，并禁用其开窗过渡动画，消除已绘制画面上的闪烁。
+- 小尺寸选区会以两种放大倍率交给文字识别器并保留更好的结果；整页文档只识别一次，避免长 PDF 识别变慢。
+- 对被识别器逐字拆开的中文文本重新合并：去除汉字间多余空格，同时保留有语义的换行、缩进以及日文/韩文词边界空格。
+- Windows 托盘改用彩色标记（橙底奶油色轮盘），macOS 菜单栏继续使用可随系统着色的单色模板。
 
-### Fixed
+### 修复
 
-- The Shift panel is no longer hidden or excluded while a capture or recording
-  runs: it stays on screen as an ordinary desktop window and the capture overlay
-  sits above everything, so a region that covers the panel includes it in the
-  screenshot or video.
-- Recording result cards now say that the recording was saved instead of reusing
-  the screenshot wording. A visible Shift panel also takes focus back when a
-  capture or recording ends, rather than being shown behind the previous app.
-- macOS capture and recording no longer switch the whole application into simple
-  fullscreen or let the recorder HUD and result card steal keyboard focus. The
-  overlay uses its own native window level, and ending a capture returns focus to
-  the Shift panel or application the user came from.
-- Selection edges and corners now resize and the middle drags with the mouse on
-  macOS; presses are resolved from their coordinates rather than the DOM element
-  that happened to sit under the pointer.
-- A double click in a capture is recognised against the selection that was there
-  before the press, which the first press of the pair would otherwise have
-  collapsed to a point.
-- The colour readout decodes the frame once rather than once per pointer move, and
-  lets go of it when the capture ends.
+- 截图或录屏运行时，Shift 面板不再被隐藏或排除：它作为普通桌面窗口留在屏幕上，截图遮罩置顶显示，因此覆盖面板区域的截图或视频会包含面板本身。
+- 录屏结果卡片现在提示「录屏已保存」，不再复用截图文案；可见的 Shift 面板在截图或录屏结束后会收回焦点，而不是藏在之前的应用后面。
+- macOS 截图与录屏不再把整个应用切到简单全屏，也不再让录屏悬浮窗或结果卡片抢占键盘焦点。遮罩使用自己的原生窗口层级，结束捕获后焦点回到 Shift 面板或用户原来的应用。
+- macOS 上选区边缘和角落可缩放、中部可拖动；鼠标按下按坐标解析，而不是依赖恰好位于指针下的 DOM 元素。
+- 双击截图时对照按下前已存在的选区判定，避免双击的第一次按下先把选区缩成一个点。
+- 颜色读数每帧只解码一次画面而非每次移动鼠标都解码，并在截图结束时释放。
+- 从主面板「最近使用」列表拖动文件时，指针不再一离开按钮就显示禁止符号；只有停在无法处理该文件的快捷处理按钮上才拒绝，其他位置仍可拖到其他应用。
 
 ## 0.1.16 — 2026-12-01
 
-### Fixed
+### 修复
 
-- The Linux build compiles again: the recording path resolves the capture
-  region and output file before the Wayland branch uses them, and the
-  wf-recorder command receives the output as a path instead of a string.
-- The Windows history-import test builds its fixture with `serde_json` instead
-  of pasting a path into a raw JSON string, so a path containing backslashes
-  no longer fails to parse.
-- The Recent list's main row keeps its layout after the component-library
-  move, and long runtime-component paths ellipsize instead of overflowing.
+- 修复 Linux 编译：录屏路径在进入 Wayland 分支前解析截图区域与输出文件，`wf-recorder` 命令以路径参数接收输出文件。
+- Windows 历史导入测试改用 `serde_json` 构造夹具，而不是把路径拼进原始 JSON 字符串，含反斜杠的路径不再解析失败。
+- 组件库迁移后最近使用列表主行布局恢复正常；运行组件的长路径改为省略号截断而不再溢出。
 
 ## 0.1.15 — 2026-11-30
 
-### Changed
+### 变更
 
-- Unified the front-end component library: the main window, editor, annotation
-  toolbar, capture overlay, sharing panels, settings and update screens now use
-  one set of buttons, inputs, tabs, switches, banners, badges and progress
-  controls from `src/ui`.
-- Removed the duplicate OCR core copies at the root of `public/tesseract`; the
-  worker already loads everything from `/tesseract/core/`.
+- 统一前端组件库：主窗口、编辑器、标注工具栏、截图遮罩、分享面板、设置与更新界面统一使用 `src/ui` 中的按钮、输入框、标签页、开关、横幅、徽章与进度控件。
+- 删除 `public/tesseract` 根目录重复存放的 OCR 核心副本；worker 统一从 `/tesseract/core/` 加载。
 
 ## 0.1.14 — 2026-11-20
 
-### Fixed
+### 修复
 
-- **In-app updates on Windows now actually run.** The handoff script receives
-  the process id, installer and log paths in its own body, and `cmd.exe` gets a
-  single quoted script path. Profiles whose folder names contain spaces no
-  longer lose the script's quotes and silently skip the install.
-- The app icon is the orange ground with the white mark, matching the identity
-  the product has shipped with, rather than a re-tinted variant.
+- **Windows 应用内更新现在真正执行安装**。交接脚本在自己的脚本体内接收进程 ID、安装包与日志路径，`cmd.exe` 只接收单个带引号的脚本路径。用户配置文件夹名含空格时不再丢失引号并静默跳过安装。
+- 应用图标恢复为橙底白标的产品标识，不再是重新调色的变体。
 
-### Changed
+### 变更
 
-- Relicensed from MIT to GPL-3.0. Copyright is now held by mula.liu.
+- 许可证从 MIT 变更为 GPL-3.0，版权归 mula.liu 所有。
 
 ## 0.1.13 — 2026-11-19
 
-### Added
+### 新增
 
-- **Release banner in the main window.** A new version shows as
-  “Shift *x.y.z* is available” with a button that opens Settings → Software
-  updates. The notice is stored on disk, so it survives the launch that
-  installs the update instead of disappearing with the process.
+- **主窗口更新横幅**：有新版本时显示「Shift *x.y.z* 可用」及打开「设置 → 软件更新」的按钮。提示状态写入磁盘，安装更新的重启后不会随进程消失。
 
-### Changed
+### 变更
 
-- One icon mark drawn twice: a tinted version for the shell and tray, and the
-  full-colour version for the dock.
+- 一枚图标两种绘制：外壳与托盘使用单色着色版，Dock 使用全彩版。
 
 ## 0.1.12 — 2026-11-19
 
-### Fixed
+### 修复
 
-- **One-click component install works on Windows.** Missing Pandoc, FFmpeg,
-  Poppler, ImageMagick or Typst can be installed from Settings → Runtime
-  components and are re-detected when the install finishes.
-- A pinned image has a working enlarge control again.
-- Favourites are visible without hovering, and thumbnails are only decoded for
-  rows that are actually on screen.
-- The tray uses a black/white system mark instead of the colour wheel.
+- **Windows 一键安装组件可用**。缺失的 Pandoc、FFmpeg、Poppler、ImageMagick 或 Typst 可在「设置 → 运行组件」中安装，并在安装完成后自动重新检测。
+- 钉住图片的放大按钮恢复可用。
+- 收藏星标无需悬停即可见；缩略图只为屏幕中实际可见的行解码。
+- 托盘改用黑白系统样式图标，不再使用彩色圆环。
 
-### Changed
+### 变更
 
-- Sampling stops when no window is looking at the history, cutting idle cost.
-  The measured A/B is recorded in `docs/ENGINEERING-NOTES.md`.
+- 没有窗口查看历史记录时停止定时采样，降低空闲开销。实测 A/B 数据记录在 `docs/ENGINEERING-NOTES.md`。
 
 ## 0.1.11 — 2026-11-06
 
-### Fixed
+### 修复
 
-- **Dropping onto a button now finishes the same way on Windows.** A row dragged
-  from the Recent list, and a file dragged from Explorer, spend the button they
-  land on instead of one path falling back to a different action.
-- A button that cannot serve the dragged file is disabled for the gesture, and
-  the prohibition is carried by the cursor instead of a second icon drawn on the
-  button.
-- The drag-end fallback no longer consumes the drop it was waiting for.
+- **Windows 上拖到按钮后的落点行为一致**。从最近使用列表拖出的条目和从资源管理器拖入的文件，都执行落在的那个按钮的动作，不再有一条路径回退成其他动作。
+- 处理不了当前拖拽文件的按钮在本次拖拽期间直接禁用，禁止状态由光标表达，而不是在按钮上再画一个图标。
+- 拖拽结束回退逻辑不再吞掉它正在等待的那次放置。
 
-### Changed
+### 变更
 
-- The OCR button is spent instead of explaining a refusal, and the app uses one
-  voice across its panels.
+- OCR 按钮直接执行动作而非弹出拒绝说明，各面板文案语气统一。
 
 ## 0.1.10 — 2026-11-01
 
-### Changed
+### 变更
 
-- The drop gesture is quieter: only the three drop targets respond while a drag
-  is in flight, and the panel around them stays still.
-- OCR only accepts images; a non-image drop is refused during the gesture
-  rather than opening an empty ring.
+- 拖拽交互更安静：拖拽过程中只有三个落点按钮响应，周围面板保持静止。
+- OCR 只接受图片；非图片文件在拖拽过程中即被拒绝，不会打开空圆环。
 
 ## 0.1.9 — 2026-11-01
 
-### Added
+### 新增
 
-- **Drop a file onto a button.** Convert files, File tools and OCR are drop
-  targets in the main window, and the button you release on decides the action.
+- **把文件拖到按钮上**。主窗口的「文件转换」「文件工具」「文字识别」成为拖放目标，松手所在的按钮决定执行的动作。
 
-### Fixed
+### 修复
 
-- The document renderer reports the bundled companion binary on macOS instead
-  of a path that only exists on the build machine.
+- macOS 文档渲染器改为报告随包附带的 companion 二进制路径，而不是只在构建机器上存在的路径。
 
 ## 0.1.8 — 2026-10-27
 
-### Added
+### 新增
 
-- The release public key is baked into macOS packages, so a signed manifest can
-  be verified by the build that ships it.
-- `pnpm mac:release` produces the versioned DMG and its checksums in one step.
+- macOS 安装包内嵌发布公钥，可直接验证签名清单。
+- `pnpm mac:release` 一步生成带版本号的 DMG 与校验和文件。
 
-### Changed
+### 变更
 
-- macOS ships a DMG only. The `.pkg` published for 0.1.7 is retired; the DMG is
-  both the first-install path and the in-app update payload.
+- macOS 只发布 DMG。0.1.7 发布过的 `.pkg` 退役；DMG 同时作为首次安装载体与应用内更新包。
 
 ## 0.1.7 — 2026-10-26
 
-### Fixed
+### 修复
 
-- **Device discovery survives networks that drop both multicast and broadcast.**
-  Instances fall back to a unicast scan of the local subnet, and every ordinary
-  beacon is answered with a unicast reply so a device no longer appears once and
-  then expires.
-- The device list keeps an entry for 15 seconds, which clears stale peers after
-  a network change while leaving room for older builds to answer.
+- **设备发现在同时丢弃组播与广播的网络中也能工作**。实例回退到本网段单播扫描，每个普通信标都会收到单播应答，设备不再只出现一下就过期消失。
+- 设备列表保留条目 15 秒，既能清理换网后的陈旧设备，也给旧版本留出应答时间。
 
 ## 0.1.6 — 2026-10-26
 
-### Fixed
+### 修复
 
-- Peers are discovered on Wi-Fi networks that filter multicast: each instance
-  also sends a directed broadcast to every enabled IPv4 subnet.
+- 在过滤组播的 Wi-Fi 网络中也能发现设备：每个实例同时向每个启用的 IPv4 子网发送定向广播。
 
 ## 0.1.5 — 2026-10-26
 
-### Fixed
+### 修复
 
-- Device discovery survives an upgrade, and the app declares the macOS local
-  network usage description so the permission prompt names the feature.
+- 升级后设备发现保持正常；应用声明 macOS 本地网络用途说明，权限弹窗会写明对应功能。
 
 ## 0.1.4 — 2026-10-26
 
-### Fixed
+### 修复
 
-- **Figures survive every conversion.** Images referenced by relative paths are
-  kept when a DOCX is printed to PDF and when a Markdown document is converted.
-- Install and discard read as one decision in the update panel.
+- **插图在转换中保留**。DOCX 打印为 PDF 以及 Markdown 转换时，相对路径引用的图片都会保留。
+- 更新面板中的安装与放弃表现为同一个决策流程。
 
-### Changed
+### 变更
 
-- macOS builds are ad-hoc signed so a fresh machine can open them, and the DMG
-  replaces the `.pkg` as the shipped artifact.
+- macOS 构建采用 ad-hoc 签名以便新机器打开，发布产物由 `.pkg` 改为 DMG。
 
 ## 0.1.3 — 2026-10-26
 
-### Added
+### 新增
 
-- **The Recent list survives an upgrade.** History moved from Webview storage
-  into `history.json` in the app data directory, and the first launch after the
-  upgrade adopts records left in the old store.
+- **最近使用列表在升级后保留**。历史记录从 Webview 存储迁移到应用数据目录的 `history.json`，升级后首次启动会自动收纳旧存储中的记录。
 
 ## 0.1.2 — 2026-10-26
 
-### Added
+### 新增
 
-- **Install an update in place.** macOS replaces its own `.app` from the
-  downloaded DMG, and Windows runs the installer after the process exits; both
-  relaunch the new version.
-- The update tab leads with the host, architecture, current version and feed it
-  actually reads.
+- **原地安装更新**。macOS 用下载的 DMG 替换自身 `.app`，Windows 在进程退出后运行安装程序；两者随后都会启动新版本。
+- 更新页顶部优先展示主机系统、架构、当前版本与实际读取的更新源。
 
 ## 0.1.1 — 2026-10-26
 
-First tagged release.
+首个带标签发布版本。
 
-### Added
+### 新增
 
-- **Git-backed update channel.** A `releases` branch carries the manifest and
-  installers; the app checks it daily and verifies size and SHA256 before
-  handing a download to the installer.
-- macOS universal and Windows x64 installers, with a Linux source-build target
-  that is not a shipped product.
-- Settings and UI trims, plus the documentation set this file belongs to.
+- **基于 Git 分支的更新通道**：`releases` 分支存放清单与安装包；应用每天检查一次，并在交给安装器前校验文件大小与 SHA256。
+- macOS 通用安装包与 Windows x64 安装包，以及可源码构建但不发布产物的 Linux 目标。
+- 设置项与界面精简，以及包含本文件在内的文档体系。

@@ -11,3 +11,4 @@ scripts/windows-debug/
 .env
 .env.*
 !.env.example
+promo/

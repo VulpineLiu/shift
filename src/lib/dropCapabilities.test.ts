@@ -8,6 +8,7 @@ import {
   dropEffectFor,
   kindFromPath,
   ocrCanRead,
+  rowDropEffectFor,
 } from "./dropCapabilities.ts";
 
 test("the classifier matches the backend's kind tables", () => {
@@ -69,6 +70,15 @@ test("the drag cursor refuses a button that cannot serve the files", () => {
   assert.equal(dropEffectFor(null, ["/tmp/report.pdf"]), "none");
   // A payload that is not known yet is not a refusal.
   assert.equal(dropEffectFor("ocr", null), "copy");
+});
+
+test("a Recent row is welcome between buttons and refused only by a spent one", () => {
+  assert.equal(rowDropEffectFor(null, ["/tmp/report.pdf"]), "copy");
+  assert.equal(rowDropEffectFor("ocr", ["/tmp/report.pdf"]), "none");
+  assert.equal(rowDropEffectFor("formats", ["/tmp/report.pdf"]), "copy");
+  assert.equal(rowDropEffectFor("tools", ["/tmp/report.pdf"]), "copy");
+  // A payload that is not known yet is not a refusal.
+  assert.equal(rowDropEffectFor("ocr", null), "copy");
 });
 
 test("a Recent row keeps its own path when the native channel reports none", () => {

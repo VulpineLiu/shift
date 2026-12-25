@@ -102,7 +102,7 @@ Link an actual run before describing CI as passing.
 ## Documentation changes
 
 User-visible behaviour changes require matching updates in both
-[`README.md`](README.md) and [`README.zh-CN.md`](README.zh-CN.md). Architecture
+[`README.md`](README.md) (Chinese) and [`README.en.md`](README.en.md) (English). Architecture
 changes belong in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); observable
 behaviour and limits belong in [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md);
 trust-boundary changes belong in [`docs/SECURITY.md`](docs/SECURITY.md).

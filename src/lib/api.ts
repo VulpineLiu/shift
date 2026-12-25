@@ -155,9 +155,11 @@ export const api = {
    * Hand the drag cursor's answer to the native layer, which is the only thing that can
    * change it for a file coming from the file manager. Fire and forget: the drag keeps
    * moving while this is in flight, and the newest report is the one that matters.
+   * `active` separates "this drag is welcome" from "no drag is in flight" on Windows,
+   * where both used to arrive as `refused: false`.
    */
-  setDropRefusal: (refused: boolean) =>
-    invoke<void>("set_drop_refusal", { refused }).catch(() => undefined),
+  setDropRefusal: (refused: boolean, active: boolean) =>
+    invoke<void>("set_drop_refusal", { refused, active }).catch(() => undefined),
   updateCheck: () =>
     invoke<{ status: UpdateStatus; downloadReady: boolean }>("update_check"),
   updateStatus: () => invoke<UpdateStatus | null>("update_status"),

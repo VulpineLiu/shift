@@ -228,21 +228,29 @@ pub fn refresh_tray_language(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// The wheel mark, drawn flat and alpha-only so the shell can tint it.
-/// Regenerate with `scripts/build-icons.py`, which draws the app icon from the
-/// same geometry so the two cannot drift apart.
+/// The wheel mark, drawn flat and alpha-only so macOS can tint it to match the
+/// menu bar. Regenerate with `scripts/build-icons.py`, which draws the app icon
+/// and the coloured Windows mark from the same geometry so they cannot drift apart.
 const TRAY_ICON: &[u8] = include_bytes!("../icons/tray-template.png");
+/// The same mark in colour for the Windows notification area, which does not tint.
+const TRAY_ICON_COLOR: &[u8] = include_bytes!("../icons/tray-color.png");
+
+fn tray_icon() -> &'static [u8] {
+    if cfg!(target_os = "windows") {
+        TRAY_ICON_COLOR
+    } else {
+        TRAY_ICON
+    }
+}
 
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let persisted = settings::load(app);
     let language = locale::preferred(Some(&persisted.language));
     set_tray_language(language);
     let menu = tray_menu(app, language)?;
-    // The system draws this one, not the app's colour wheel: a flat mark that
-    // macOS tints black or white for the menu bar, and that stays legible at the
-    // 16 px the Windows notification area allows. The coloured icon is unreadable
-    // at both sizes, which is what "use a black/white system icon" asked for.
-    let icon = tauri::image::Image::from_bytes(TRAY_ICON)?;
+    // macOS tints the alpha-only template black or white for the menu bar; Windows
+    // has no such tinting, so it gets the coloured mark from the same geometry.
+    let icon = tauri::image::Image::from_bytes(tray_icon())?;
 
     let tray = TrayIconBuilder::with_id("shift")
         .menu(&menu)
@@ -486,6 +494,10 @@ pub fn run() {
         ])
         .setup(|app| {
             windowing::init();
+            // wry's OLE target does not follow the page's verdict, so the cursor over a
+            // Recent row would refuse every button. Replace it once the window exists.
+            #[cfg(target_os = "windows")]
+            drop_cursor::install_windows(app.handle());
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
@@ -669,6 +681,16 @@ mod tests {
         assert!(config["app"].get("trayIcon").is_none());
         let production = include_str!("lib.rs").split("#[cfg(test)]").next().unwrap();
         assert_eq!(production.matches("TrayIconBuilder::with_id").count(), 1);
+    }
+
+    #[test]
+    fn the_tray_mark_is_coloured_only_on_windows() {
+        let icon = tauri::image::Image::from_bytes(tray_icon()).unwrap();
+        let coloured = icon
+            .rgba()
+            .chunks_exact(4)
+            .any(|pixel| pixel[3] > 0 && (pixel[0] != pixel[1] || pixel[1] != pixel[2]));
+        assert_eq!(coloured, cfg!(target_os = "windows"));
     }
 
     #[test]

@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 """Draw every Shift icon from one mark.
 
-    scripts/build-icons.py              # tray PNG + assets/icon.svg
+    scripts/build-icons.py              # tray PNGs + assets/icon.svg
     scripts/build-icons.py --tauri      # ... then the full platform set
 
 Both icons are the same drawing — a six-wedge ring around a hub with a plus
 punched out of it, which is the radial ring the app itself paints — and they
-differ only in what is allowed to be on screen behind it. The shell tints the
-tray mark, so that file carries no colour at all: its only real channel is
+differ only in what is allowed to be on screen behind it. macOS tints the tray
+mark, so `tray-template.png` carries no colour at all: its only real channel is
 alpha, because macOS renders a *template* image black or white to match the
-menu bar and the Windows notification area simply shrinks whatever it is
-given. At 16-18 px the old colour wheel was a blob, which is what "use a
-black/white system icon" was about. The app icon is the same mark with its
-colour turned on, because a Dock tile is not tinted by anything and needs a
-ground of its own; it is flat and warm, and deliberately not a second
-gradient, since the layered rainbow treatment is what made the two icons look
-like they belonged to different products.
+menu bar. Windows has no such tinting, so `tray-color.png` is the same mark in
+the app's two colours; at 16-18 px the old gradient wheel was a blob, which is
+why the tray uses a flat drawing of its own rather than a downscaled app icon.
+The app icon is the same mark with its colour turned on, because a Dock tile is
+not tinted by anything and needs a ground of its own; it is flat and warm, and
+deliberately not a second gradient, since the layered rainbow treatment is
+what made the two icons look like they belonged to different products.
 
-The geometry lives once, in the constants below. The tray file is rasterised
+The geometry lives once, in the constants below. The tray files are rasterised
 here; the app icon is written as an SVG master that `tauri icon` turns into
 the .icns / .ico / Windows tiles / android / ios set, which is worth using
 over hand-rolling: its icon.icns and icon.ico carry the same size ladders the
@@ -79,17 +79,17 @@ def ring_segment(center, radius_out, radius_in, start, stop):
     return points
 
 
-def punch_cross(draw, center, scale):
+def punch_cross(draw, center, scale, fill=0):
     """Clear the plus out of whatever has been drawn, leaving the ground to show."""
     width = int(PLUS_BAR * scale)
     draw.line(
         [center - PLUS_ARM * scale, center, center + PLUS_ARM * scale, center],
-        fill=0,
+        fill=fill,
         width=width,
     )
     draw.line(
         [center, center - PLUS_ARM * scale, center, center + PLUS_ARM * scale],
-        fill=0,
+        fill=fill,
         width=width,
     )
 
@@ -129,6 +129,39 @@ def build_tray(path: pathlib.Path) -> None:
     print(f"wrote {_shown(path)} ({TRAY_EDGE}x{TRAY_EDGE}, alpha-only monochrome mark)")
 
 
+def render_tray_color() -> Image.Image:
+    """The coloured tray mark: the app icon's tile and wheel, drawn for 16 px."""
+    canvas = TRAY_EDGE * TRAY_SS
+    center = canvas / 2
+    scale = canvas * (WHEEL_R / TILE) / OUTER
+    icon = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(icon)
+    # The app icon's rounded tile, but full-bleed: the notification area gives the
+    # mark no margin of its own, so the wheel keeps the size it has in the template.
+    draw.rounded_rectangle(
+        [0, 0, canvas - 1, canvas - 1],
+        radius=canvas * 228 / 1024,
+        fill=TILE_INK,
+    )
+    for wedge in range(6):
+        start = -90 + wedge * 60 + GAP / 2
+        stop = -90 + (wedge + 1) * 60 - GAP / 2
+        draw.polygon(
+            ring_segment(center, OUTER * scale, INNER * scale, start, stop),
+            fill=MARK_INK,
+        )
+    hub = HUB * scale
+    draw.ellipse([center - hub, center - hub, center + hub, center + hub], fill=MARK_INK)
+    punch_cross(draw, center, scale, fill=TILE_INK)
+    return icon.resize((TRAY_EDGE, TRAY_EDGE), Image.LANCZOS)
+
+
+def build_tray_color(path: pathlib.Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(_png_bytes(render_tray_color()))
+    print(f"wrote {_shown(path)} ({TRAY_EDGE}x{TRAY_EDGE}, coloured mark for Windows)")
+
+
 def _png_bytes(image: Image.Image) -> bytes:
     import io
 
@@ -143,11 +176,10 @@ def build_master_svg() -> str:
     What makes the two icons the same drawing is the geometry and the rule
     about how it is filled — six wedges, the same angular gaps, the same ring
     and hub radii, the plus punched out of the hub as negative space, and flat
-    solid fills throughout. Colour is not the thing they have to agree about,
-    and the tray is the one that cannot have any: macOS tints a template image
-    and the Windows notification area just shrinks what it is given. A Dock
-    tile sits on the user's wallpaper with nothing behind it, so it needs a
-    ground of its own and gets to be warm.
+    solid fills throughout. Colour is not the thing they have to agree about:
+    macOS tints its template image, while the Windows tray gets the same two
+    colours as this icon. A Dock tile sits on the user's wallpaper with nothing
+    behind it, so it needs a ground of its own and gets to be warm.
 
     Two flat colours and nothing else. No gradient, no drop shadow, no radial
     shine and no per-wedge pastel tint: that layered treatment is a different
@@ -213,6 +245,11 @@ def main() -> int:
         type=pathlib.Path,
         default=ROOT / "src-tauri" / "icons" / "tray-template.png",
     )
+    parser.add_argument(
+        "--tray-color-out",
+        type=pathlib.Path,
+        default=ROOT / "src-tauri" / "icons" / "tray-color.png",
+    )
     parser.add_argument("--master-out", type=pathlib.Path, default=ROOT / "assets" / "icon.svg")
     parser.add_argument(
         "--tauri",
@@ -222,6 +259,7 @@ def main() -> int:
     args = parser.parse_args()
 
     build_tray(args.tray_out)
+    build_tray_color(args.tray_color_out)
     args.master_out.parent.mkdir(parents=True, exist_ok=True)
     args.master_out.write_text(build_master_svg(), encoding="utf-8")
     print(f"wrote {_shown(args.master_out)} (flat two-colour master)")

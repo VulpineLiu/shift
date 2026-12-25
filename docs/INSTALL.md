@@ -2,8 +2,8 @@
 
 Shift ships two installers: a macOS universal DMG and a Windows x64 EXE.
 Linux builds from source but has no published installer. For what the app does
-once it is running, see the [English README](../README.md) or the
-[Chinese README](../README.zh-CN.md).
+once it is running, see the [English README](../README.en.md) or the
+[Chinese README](../README.md).
 
 ## Requirements
 

@@ -54,6 +54,7 @@ import {
   dragPathsKnown,
   dropEffectFor,
   OCR_IMAGE_EXTENSIONS,
+  rowDropEffectFor,
   type DropAction,
 } from "../lib/dropCapabilities";
 import { SetupPanel } from "./SetupPanel";
@@ -504,8 +505,9 @@ export function MainWindow() {
     dragPointer.current = point;
     const next = actionAtPoint(point);
     // A spent button must show the same refusal before release that it shows on
-    // release: `none` turns the operating system's cursor into a prohibition.
-    event.dataTransfer.dropEffect = dropEffectFor(next, [drag.path]);
+    // release: `none` turns the operating system's cursor into a prohibition. Between
+    // the buttons the row is still welcome to leave Shift for another app.
+    event.dataTransfer.dropEffect = rowDropEffectFor(next, [drag.path]);
     if (dropAction !== next) setDropAction(next);
   }
 
@@ -939,17 +941,25 @@ export function MainWindow() {
   // A button that cannot serve the drag is not a candidate, so it never lights up.
   const aimedAction = dropAction && actionCanServe(dropAction, dragPaths) ? dropAction : null;
   // The same rule answers for the cursor: `none` where the pointer sits on a button that
-  // cannot serve the drag, or on the panel, which runs nothing either. With no drag in
-  // flight the answer is yes, because the next gesture must never start out refused.
+  // cannot serve the drag. A file arriving from outside has no destination on the panel
+  // itself, so the space between the buttons refuses it too; a row dragged out of the
+  // list may be leaving Shift for another app, so only a spent button refuses it. With
+  // no drag in flight the answer is yes, because the next gesture must never start out
+  // refused.
   const dragInFlight = dragging || rowDragging || dropAction !== null;
-  const dropRefused = dragInFlight && dropEffectFor(dropAction, dragPaths) === "none";
+  const cursorEffect = rowDragging
+    ? rowDropEffectFor(dropAction, dragPaths)
+    : dropEffectFor(dropAction, dragPaths);
+  const dropRefused = dragInFlight && cursorEffect === "none";
   // Hand the verdict to the native layer: for a file from the file manager the drag never
-  // reaches the DOM on macOS, so only the native report can turn the cursor into the
-  // prohibition sign. See `src-tauri/src/drop_cursor.rs`.
+  // reaches the DOM on macOS or Windows, so only the native report can turn the cursor
+  // into the prohibition sign. `dragInFlight` tells Windows that a Recent row is still
+  // being dragged even when the pointer is over a button that welcomes it.
+  // See `src-tauri/src/drop_cursor.rs`.
   useEffect(() => {
     if (!isTauri()) return;
-    void api.setDropRefusal(dropRefused);
-  }, [dropRefused, dragSession]);
+    void api.setDropRefusal(dropRefused, dragInFlight);
+  }, [dropRefused, dragInFlight, dragSession]);
 
   const outputLabel = (kind: WriteCheck["kind"]) =>
     kind === "screenshot" ? t("screenshots") : kind === "recording" ? t("recordings") : t("fileResults");

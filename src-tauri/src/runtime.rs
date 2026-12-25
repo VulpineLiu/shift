@@ -112,6 +112,10 @@ enum WingetOutcome {
     Unrecoverable,
     /// The package needs elevation, which an unelevated attempt cannot supply.
     NeedsElevation,
+    /// This package cannot be installed on this machine (not in the source, blocked by
+    /// policy). Another scope will not help, but the package manager itself is fine, so
+    /// the rest of the batch still runs.
+    Refused,
     /// A real failure of this attempt, worth retrying in another shape.
     Failed,
 }
@@ -150,11 +154,13 @@ fn classify_winget_status(code: u32) -> WingetOutcome {
     use winget_codes::*;
     match code {
         0 | ALREADY_INSTALLED | NO_UPGRADE_APPLICABLE => WingetOutcome::Succeeded,
-        NO_APPLICABLE_INSTALLER
-        | BLOCKED_BY_POLICY
-        | PACKAGE_NOT_FOUND
-        | SOURCE_NOT_CONFIGURED
-        | CLI_REPAIR_FAILED => WingetOutcome::Unrecoverable,
+        // A scope that the package does not offer is a verdict on this command line,
+        // not on WinGet: ImageMagick only ships a machine-scope installer, so the
+        // `--scope user` rung answers NO_APPLICABLE_INSTALLER before the elevated rung
+        // gets its turn. It has to stay retryable so the ladder keeps going.
+        NO_APPLICABLE_INSTALLER => WingetOutcome::Failed,
+        BLOCKED_BY_POLICY | PACKAGE_NOT_FOUND => WingetOutcome::Refused,
+        SOURCE_NOT_CONFIGURED | CLI_REPAIR_FAILED => WingetOutcome::Unrecoverable,
         ELEVATION_DECLINED | ELEVATION_REQUIRED | PACKAGE_IN_USE => WingetOutcome::NeedsElevation,
         _ => WingetOutcome::Failed,
     }
@@ -188,7 +194,15 @@ fn classify_winget_output(output: &str) -> Option<WingetOutcome> {
         // Reaching for the machine scope cannot fix a machine that cannot download, and
         // an elevation prompt on top of a network failure reads as one more thing broken.
         || text.contains("internet")
-        || text.contains("download")
+        // `winget` prints "Downloading <url>" on every install, including the ones
+        // whose installer later fails. Matching the bare word would turn every
+        // unclassified installer failure into "WinGet cannot reach its source" and
+        // stop the batch before the next component. Only a download that failed counts.
+        || text.contains("failed to download")
+        || text.contains("download failed")
+        || text.contains("download of installer failed")
+        || text.contains("unable to download")
+        || text.contains("error downloading")
         || text.contains("unable to connect")
         || text.contains("the server returned")
     {
@@ -576,10 +590,31 @@ pub async fn machine_info() -> Result<RuntimeInfo, String> {
 }
 
 #[tauri::command]
-pub async fn install_runtime_components(component_ids: Vec<String>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || install_runtime_components_sync(&component_ids))
-        .await
-        .map_err(|error| format!("Could not install runtime components: {error}"))?
+pub async fn install_runtime_components(
+    app: tauri::AppHandle,
+    component_ids: Vec<String>,
+) -> Result<(), String> {
+    // Same record Crab keeps for its Git install: WinGet's own words are the only
+    // account of why an installer refused, and a GUI build has no console to print
+    // them to. Written next to the app's other data so it survives a restart.
+    #[cfg(target_os = "windows")]
+    let log = {
+        use tauri::Manager;
+        app.path()
+            .app_data_dir()
+            .ok()
+            .map(|directory| directory.join("runtime-install.log"))
+    };
+    #[cfg(not(target_os = "windows"))]
+    let log: Option<PathBuf> = {
+        let _ = &app;
+        None
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        install_runtime_components_sync(&component_ids, log.as_deref())
+    })
+    .await
+    .map_err(|error| format!("Could not install runtime components: {error}"))?
 }
 
 /// Install a group of components as one request. The package managers hold one lock
@@ -593,7 +628,10 @@ pub async fn install_runtime_components(component_ids: Vec<String>) -> Result<()
 /// about WinGet itself - missing, no source, no answer - stops the batch, because every
 /// remaining row would spend its full timeout discovering the same thing. Callers refresh
 /// afterwards, which is what reports the rows that did land.
-fn install_runtime_components_sync(component_ids: &[String]) -> Result<(), String> {
+fn install_runtime_components_sync(
+    component_ids: &[String],
+    _log: Option<&Path>,
+) -> Result<(), String> {
     let mut installed: Vec<&'static str> = Vec::new();
     let mut first_failure: Option<String> = None;
     for component_id in component_ids {
@@ -602,7 +640,7 @@ fn install_runtime_components_sync(component_ids: &[String]) -> Result<(), Strin
         if installed.contains(&target.package_id) {
             continue;
         }
-        if let Err(error) = install_target_package(target) {
+        if let Err(error) = install_target_package(target, _log) {
             if ends_the_batch(&error) {
                 return Err(error);
             }
@@ -631,7 +669,7 @@ fn ends_the_batch(error: &str) -> bool {
     )
 }
 
-fn install_target_package(target: InstallTarget) -> Result<(), String> {
+fn install_target_package(target: InstallTarget, _log: Option<&Path>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let timeout = Duration::from_secs(15 * 60);
@@ -650,7 +688,7 @@ fn install_target_package(target: InstallTarget) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        install_windows_package(target)
+        install_windows_package(target, _log)
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -671,25 +709,64 @@ const WINGET_TIMEOUT: Duration = Duration::from_secs(8 * 60);
 #[cfg(target_os = "windows")]
 const WINGET_ELEVATED_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 
+/// Append one line to the runtime install log. Best effort: a read-only or missing
+/// data directory must never change the outcome of an install.
+#[cfg(target_os = "windows")]
+fn note_install(log: Option<&Path>, line: &str) {
+    let Some(path) = log else { return };
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "[{}] {}", chrono::Utc::now().to_rfc3339(), line);
+    }
+}
+
+/// WinGet's report can be long and noisy; keep enough of it to see the failing
+/// installer's own message without letting one log line grow without bound.
+#[cfg(target_os = "windows")]
+fn log_excerpt(report: &str) -> String {
+    let trimmed = report.trim();
+    let mut excerpt: String = trimmed.chars().take(4000).collect();
+    if trimmed.chars().count() > 4000 {
+        excerpt.push_str(" ...");
+    }
+    excerpt
+}
+
 /// Run `winget install` once and say what it meant.
 #[cfg(target_os = "windows")]
 fn run_winget(
     winget: &Path,
     attempt: WingetAttempt,
     package_id: &str,
+    log: Option<&Path>,
 ) -> Result<WingetOutcome, String> {
     let args = attempt.args(package_id);
     let references: Vec<&str> = args.iter().map(String::as_str).collect();
     // A run that never answered would not answer on the next shape either, so the
     // timeout leaves here as its own code rather than being retried.
-    let output = crate::process::output_hidden_with_timeout(winget, &references, WINGET_TIMEOUT)
-        .map_err(|error| {
-            if error.contains(crate::process::TIMEOUT_MARKER) {
-                "winget-install-timeout".to_string()
-            } else {
-                "winget-launch-failed".to_string()
+    let output =
+        match crate::process::output_hidden_with_timeout(winget, &references, WINGET_TIMEOUT) {
+            Ok(output) => output,
+            Err(error) => {
+                let code = if error.contains(crate::process::TIMEOUT_MARKER) {
+                    "winget-install-timeout"
+                } else {
+                    "winget-launch-failed"
+                };
+                note_install(
+                    log,
+                    &format!("winget {} -> {code}: {error}", args.join(" ")),
+                );
+                return Err(code.to_string());
             }
-        })?;
+        };
     let code = output.status.code().unwrap_or(-1) as u32;
     let report = format!(
         "{}\n{}",
@@ -697,6 +774,14 @@ fn run_winget(
         String::from_utf8_lossy(&output.stderr)
     );
     let outcome = classify_winget_with_output(code, &report);
+    note_install(
+        log,
+        &format!(
+            "winget {} -> exit {code:#010x} ({outcome:?})\n{}",
+            args.join(" "),
+            log_excerpt(&report)
+        ),
+    );
     if outcome != WingetOutcome::Succeeded {
         // The exit code and the installer's own words are worth having in a log, and
         // too long for a sentence: the panel shows a dictionary entry instead.
@@ -721,14 +806,26 @@ fn elevation_was_declined(report: &str) -> bool {
 /// success are properties of the package rather than of the caller, and one final check
 /// of what actually reached disk.
 #[cfg(target_os = "windows")]
-fn install_windows_package(target: InstallTarget) -> Result<(), String> {
+fn install_windows_package(target: InstallTarget, log: Option<&Path>) -> Result<(), String> {
     let winget = files::resolve_tool("winget").ok_or_else(|| "winget-missing".to_string())?;
+    note_install(
+        log,
+        &format!(
+            "install {} ({}), winget at {}",
+            target.package_id,
+            target.executable,
+            winget.display()
+        ),
+    );
     for attempt in WingetAttempt::LADDER {
-        match run_winget(&winget, attempt, target.package_id)? {
+        match run_winget(&winget, attempt, target.package_id, log)? {
             // Whatever the exit code said, the tool is either on this machine now or it
             // is not, and that is the only question the panel answers.
-            WingetOutcome::Succeeded => return verify_windows_install(target),
+            WingetOutcome::Succeeded => return verify_windows_install(target, log),
             WingetOutcome::Unrecoverable => return Err("winget-unavailable".to_string()),
+            // A package-shaped refusal is final for this package, not for WinGet: the
+            // next component in the batch still gets its turn.
+            WingetOutcome::Refused => return Err("winget-install-failed".to_string()),
             WingetOutcome::Failed => continue,
             // Keep working down the ladder: a package that answers "needs administrator"
             // to an unscoped install may still install per-user, which is what the next
@@ -738,11 +835,12 @@ fn install_windows_package(target: InstallTarget) -> Result<(), String> {
             WingetOutcome::NeedsElevation => continue,
         }
     }
-    match elevate_windows_install(target.package_id) {
+    match elevate_windows_install(target.package_id, log) {
         // The only outcome the user can act on by pressing the button again.
         Err(ElevationError::Declined) => Err("winget-elevation-declined".to_string()),
         Err(ElevationError::Unavailable) => Err("winget-launch-failed".to_string()),
         Ok(WingetOutcome::Unrecoverable) => Err("winget-unavailable".to_string()),
+        Ok(WingetOutcome::Refused) => Err("winget-install-failed".to_string()),
         // A failure is a failure even when the disk check would also say "not there":
         // the two have different advice, and "restart Shift" is only honest about an
         // install that *reported* success.
@@ -753,7 +851,7 @@ fn install_windows_package(target: InstallTarget) -> Result<(), String> {
         Ok(WingetOutcome::NeedsElevation) => Err("winget-elevation-declined".to_string()),
         // A machine-scope success lands in a directory the installer itself adds to the
         // machine PATH, which is exactly what `verify_windows_install` re-reads.
-        Ok(WingetOutcome::Succeeded) => verify_windows_install(target),
+        Ok(WingetOutcome::Succeeded) => verify_windows_install(target, log),
     }
 }
 
@@ -761,10 +859,14 @@ fn install_windows_package(target: InstallTarget) -> Result<(), String> {
 /// the executable not existing are both reasons to say "missing", and neither is a
 /// reason to claim the install failed when the PATH simply has not been read again.
 #[cfg(target_os = "windows")]
-fn verify_windows_install(target: InstallTarget) -> Result<(), String> {
+fn verify_windows_install(target: InstallTarget, log: Option<&Path>) -> Result<(), String> {
     files::refresh_process_path();
     files::reset_tool_cache();
-    if files::resolve_tool(target.executable).is_some() {
+    if let Some(path) = files::resolve_tool(target.executable) {
+        note_install(
+            log,
+            &format!("verified {} at {}", target.executable, path.display()),
+        );
         return Ok(());
     }
     // An installer that has just finished can still hold the new directory until its
@@ -772,9 +874,20 @@ fn verify_windows_install(target: InstallTarget) -> Result<(), String> {
     std::thread::sleep(Duration::from_secs(2));
     files::refresh_process_path();
     files::reset_tool_cache();
-    if files::resolve_tool(target.executable).is_some() {
+    if let Some(path) = files::resolve_tool(target.executable) {
+        note_install(
+            log,
+            &format!("verified {} at {}", target.executable, path.display()),
+        );
         return Ok(());
     }
+    note_install(
+        log,
+        &format!(
+            "install finished but {} could not be resolved",
+            target.executable
+        ),
+    );
     Err("winget-install-missing-binary".to_string())
 }
 
@@ -797,7 +910,10 @@ enum ElevationError {
 /// the *hosting* shell's does - and that is where a dismissed prompt announces itself,
 /// which no exit code reports reliably.
 #[cfg(target_os = "windows")]
-fn elevate_windows_install(package_id: &str) -> Result<WingetOutcome, ElevationError> {
+fn elevate_windows_install(
+    package_id: &str,
+    log: Option<&Path>,
+) -> Result<WingetOutcome, ElevationError> {
     let script = format!(
         "$p = Start-Process -FilePath winget.exe -ArgumentList '{}' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
         WingetAttempt::MachineScope
@@ -821,7 +937,10 @@ fn elevate_windows_install(package_id: &str) -> Result<WingetOutcome, ElevationE
     )
     // Either the shell is not there or the prompt was never answered; neither is a
     // refusal, so neither is reported as one.
-    .map_err(|_| ElevationError::Unavailable)?;
+    .map_err(|error| {
+        note_install(log, &format!("elevated winget {} -> {error}", package_id));
+        ElevationError::Unavailable
+    })?;
     let code = output.status.code().unwrap_or(-1) as u32;
     let report = format!(
         "{}\n{}",
@@ -831,8 +950,20 @@ fn elevate_windows_install(package_id: &str) -> Result<WingetOutcome, ElevationE
     // PowerShell reports a dismissed prompt as an exception rather than an exit code, and
     // `Start-Process` answers 1223 (ERROR_CANCELLED) when the elevated child reports it.
     if code == 1223 || elevation_was_declined(&report) {
+        note_install(
+            log,
+            &format!("elevated winget {} -> declined ({code:#010x})", package_id),
+        );
         return Err(ElevationError::Declined);
     }
+    note_install(
+        log,
+        &format!(
+            "elevated winget {} -> exit {code:#010x}\n{}",
+            package_id,
+            log_excerpt(&report)
+        ),
+    );
     // The re-detection is the authority on whether the tool ended up usable, so a success
     // here means "go and look", and a failure is classified for the caller.
     if output.status.success() {
@@ -1183,9 +1314,21 @@ mod tests {
             classify_winget_status(SOURCE_NOT_CONFIGURED),
             WingetOutcome::Unrecoverable
         );
+        // Package-shaped refusals are final for this package only: the batch goes on.
         assert_eq!(
             classify_winget_status(BLOCKED_BY_POLICY),
-            WingetOutcome::Unrecoverable
+            WingetOutcome::Refused
+        );
+        assert_eq!(
+            classify_winget_status(PACKAGE_NOT_FOUND),
+            WingetOutcome::Refused
+        );
+        // ImageMagick only ships a machine-scope installer: `--scope user` answers
+        // NO_APPLICABLE_INSTALLER, which must let the ladder reach the elevated rung
+        // instead of ending the whole batch as if WinGet were broken.
+        assert_eq!(
+            classify_winget_status(NO_APPLICABLE_INSTALLER),
+            WingetOutcome::Failed
         );
         // A plain Win32 code sharing a tail with a WinGet one stays an ordinary failure.
         assert_eq!(classify_winget_status(0x8007_002B), WingetOutcome::Failed);
@@ -1236,6 +1379,17 @@ mod tests {
                 "{report} should not escalate to an elevation prompt"
             );
         }
+        // Every WinGet run prints "Downloading <url>" before the installer starts.
+        // That line is not a network failure: an installer that fails afterwards must
+        // stay an ordinary failure so the ladder can continue with the next shape.
+        assert_eq!(
+            classify_winget_with_output(
+                0x8007_0005,
+                "Downloading https://github.com/example/tool.zip\n\
+                 Installer failed with exit code: 1603"
+            ),
+            WingetOutcome::Failed
+        );
     }
 
     /// A declined elevation prompt is reported by the hosting shell in prose rather than

@@ -467,6 +467,26 @@ cargo test --lib runtime
   认不出来时生效，且"网络断了"不能被读成"用户说了不要"。
 - `only_a_broken_package_manager_ends_the_batch`：整批中止的判定。
 
+### 0.1.17 之后的 Windows 实测修正
+
+Crab 安装 Git 客户端走的就是同一套 WinGet 阶梯（`gitsetup.rs` 的实现抄自这里），所以机制本身
+没有分叉；问题出在 Shift 装的包和 Git 不一样。五处修正：
+
+- **`NO_APPLICABLE_INSTALLER` 不再算"WinGet 坏了"。** ImageMagick 只有 machine scope，第二档
+  `--scope user` 必然得到这个码；原先它被归为不可恢复，阶梯到不了提权那一档，整批也一起中止。
+  现在它算这一档失败，继续往下走。
+- **`PACKAGE_NOT_FOUND` / `BLOCKED_BY_POLICY` 只让当前包失败。** 它们是包的问题，不是包管理器
+  的问题；新增 `WingetOutcome::Refused`，不再映射成会中止整批的 `winget-unavailable`。
+- **"Downloading …" 不是网络故障。** WinGet 每次安装都会打印下载行，原先 `contains("download")`
+  会把任何未归类的安装器失败误判成断网并中止整批；现在只认 `failed to download` 等明确的失败措辞。
+- **安装后也查机器级 WinGet 目录。** 提权那一档把 portable 包放到
+  `%ProgramFiles%\WinGet\Packages`，命令别名放在 `%ProgramFiles%\WinGet\Links`；原先只查
+  `%LOCALAPPDATA%` 下的两份，装成功了也会报"找不到工具"。这正对应 Crab 的 Git 复验会查
+  `Program Files\Git\cmd`。
+- **安装日志与 Crab 的 `git-install.log` 对齐。** WinGet 的完整命令、退出码、输出与复验结果
+  追加到 `%APPDATA%\app.nex.shift\runtime-install.log`；GUI 没有控制台，下一次实测失败可以直接
+  看这份日志定位是哪一档、哪个安装器拒绝的。
+
 ## 钉图窗口的放大与还原
 
 钉图窗口原先只有「复制」和「关闭」，用户要的「放大」按钮并不存在——不是坏了，是没有。
@@ -526,11 +546,11 @@ Shift 绝大部分时间是停在菜单栏里没人碰的。这一节的每条�
 | 最近列表缩略图 | `IntersectionObserver` 只保留在视线内的图片 | `loading="lazy"` 只**推迟**解码，从不**释放**。在 WKWebView 里用 250 张真实截图量过：静止时 13 张解码，滚到底单调涨到 136 张再也不降；观察者接管后同样的滚动稳定在约 20 张。root 必须是列表本身而不是视口——行的裁剪来自列表的 `overflow-y`。 |
 
 托盘图标也在这一节，因为它省的是同一个东西：`src-tauri/icons/tray-template.png` 是
-`scripts/build-icons.py` 画的纯 alpha 黑白标记（中性灰只在 Windows 上当底色用，
-macOS 完全忽略颜色），`icon_as_template(cfg!(target_os = "macos"))` 只在 macOS 生效——
-Windows 没有可以请求的着色。**别把它换回 `app.default_window_icon()`**：那是彩色转盘，
-`tray-icon` 会把它按 18pt 高等比缩放，在菜单栏里就是一团色块，这正是"系统图标该是
-黑白"这条反馈的来由。
+`scripts/build-icons.py` 画的纯 alpha 黑白标记，供 macOS 模板着色（`icon_as_template`
+只在 macOS 生效）；`tray-color.png` 是同一份几何的彩色版（橙底奶油色轮盘），Windows
+通知区域没有模板着色，直接使用它。两张图都在 16px 下验收过，**别把它们换回
+`app.default_window_icon()`**：那是带留白的 512px 整组应用图标，`tray-icon` 会把它按
+18pt 高等比缩放，在菜单栏里就是一团色块。
 
 ## 升级提示跨启动存活
 
@@ -567,9 +587,9 @@ cd src-tauri && cargo test --lib update::
 ## 所有图标共用一份几何
 
 同一句反馈的后半段是"应用图标要和当前的单色图标保持一致设计"。这句话的重点在**设计**，
-不在**单色**：托盘那张必须是黑白的，因为它由系统着色；应用图标该是彩色的，因为 Dock
-瓦片背后没有任何东西给它着色。真正让两张图标成为同一个作品的，是几何和填充规则，不是
-颜色。
+不在**单色**：macOS 菜单栏那张必须是黑白的，因为它由系统着色；Windows 托盘与应用图标
+该是彩色的，因为通知区域和 Dock 都不给它着色。真正让这些图标成为同一个作品的，是几何和
+填充规则，不是颜色。
 
 第一次改错了方向：为了“和单色标记一致”，把应用图标做成**深咖啡底 + 暖色图**，
 等于把橙底白图整个翻转。深浅两种桌面都验过、对比度也算过，所以不是没检查，而是检查错了
@@ -580,12 +600,12 @@ cd src-tauri && cargo test --lib update::
 | 约束 | 原因 |
 | --- | --- |
 | 一致性来自几何与**平涂**，不来自配色 | 六块扇形、同样的扇区间隙角、同样的内外环与 hub 半径、加号同样是从 hub 里**挖**出来的负空间，以及同样一律平涂。旧图标之所以像另一个产品，不是因为它有颜色，而是因为它是一整块橙紫渐变底 + 径向高光 + 投影 + 六块扇形各配一种奶油色——那是另一套视觉语言。 |
-| **橙底白图**，只有两色，且不得出现渐变/高光/投影/逐扇形配色 | 这条就是反馈最初的原话：“我之前是橙底、白线的风格”。底色 `#FF6B35` 取自本项目自己的母版，图色 `#FFF4EA` 取自界面的面板奶油色；加号是挖出来的洞、透出底色，而不是第三色。这样应用图标与托盘标记是**同一张图**，只是各自换了底色。 |
-| 环形几何只在 `scripts/build-icons.py` 定义一次 | 托盘那张 PNG 是用它逐字节重绘出来的（改完脚本跑一遍，产物与仓库里的文件 `cmp` 相同）。几何分两处写就会漂移，而漂移只在 16px 下看得出来。 |
+| **橙底白图**，只有两色，且不得出现渐变/高光/投影/逐扇形配色 | 这条就是反馈最初的原话：“我之前是橙底、白线的风格”。底色 `#FF6B35` 取自本项目自己的母版，图色 `#FFF4EA` 取自界面的面板奶油色；加号是挖出来的洞、透出底色，而不是第三色。这样应用图标、Windows 托盘图与 macOS 模板标记是**同一张图**，只是各自换了底色或着色方式。 |
+| 环形几何只在 `scripts/build-icons.py` 定义一次 | 两张托盘 PNG 是用它逐字节重绘出来的（改完脚本跑一遍，产物与仓库里的文件 `cmp` 相同）。几何分两处写就会漂移，而漂移只在 16px 下看得出来。 |
 | SVG 母版里的瓦片是**内缩**的（820/1024） | `tauri icon` 只会等比缩放母版，**不会**加边距。母版画成满幅，产出的 `icon.png` 就是满幅方块，而仓库里原有的整组图标是 410/512＝0.801 的圆角瓦片。 |
 | 轮盘直径取瓦片的 0.795 | 被替换的那版母版是 r=326 画在 820 的瓦片里（0.795）。照抄这个比例，新图标在 Dock 里的视觉重量和旧的一致，不会突然变大。 |
 | 加号用瓦片的颜色画，不真的打穿成透明 | 在 Dock 上两种做法看起来完全一样；但 `tauri icon` 合成 iOS/Android 图层时，真的洞会被平台背景填掉。 |
-| 用 `--tauri` 重生成整组，而不是手搓 | 实测 `tauri icon` 产出的 `icon.icns` 条目（ic07…ic14 + is32/il32/s8mk/l8mk）与 `icon.ico` 尺寸梯（16/24/32/48/64/256）跟仓库里已有的**完全一致**，且它不会碰 `tray-template.png`。 |
+| 用 `--tauri` 重生成整组，而不是手搓 | 实测 `tauri icon` 产出的 `icon.icns` 条目（ic07…ic14 + is32/il32/s8mk/l8mk）与 `icon.ico` 尺寸梯（16/24/32/48/64/256）跟仓库里已有的**完全一致**，且它不会碰两张托盘图。 |
 
 验收看 16px：16px 时轮盘只有约 10px，六条扇区间隙约 0.46px、加号约 0.38px，都已经是
 亚像素——被替换的那版在 16px 的加号也只有 0.72px，所以这不是退步，而是这套几何在小尺寸
@@ -625,8 +645,24 @@ cd src-tauri && cargo test --lib update::
 因为真名带 crate 版本，写死会在升级时静默失效），拒绝时把 `Copy` 收窄成 `NSDragOperationNone`。
 **两次都必须先调用 wry 自己的实现再改它的返回值**：那次调用正是 `over` / `dragover` 的投递入口，
 拒绝分支若直接 `return`，页面就再也收不到指针移动，一次拒绝会粘到整次手势结束——从不能服务的按钮
-拖到能服务的按钮也不会亮。Windows 不需要这套：OLE 每次移动都会来问本进程，回报跟随页面设的
-`dropEffect`，光标本来就会是禁止。
+拖到能服务的按钮也不会亮。
+
+**Windows 不是"OLE 会跟随页面 `dropEffect`"。** wry 0.57 的 `webview2/drag_drop.rs` 只读
+`CF_HDROP`：带文件的拖拽固定回报 `DROPEFFECT_COPY`（不能服务的按钮也画成可接收），页内发起的
+拖拽（「最近使用」的行）没有 `CF_HDROP`，`cursor_effect` 停在构造时的 `DROPEFFECT_NONE`，
+于是**能服务的按钮也一直是禁止光标**——这正是用户实测到的现象。现在 `drop_cursor.rs` 在
+`setup` 里枚举主窗口的子窗口，撤掉 wry 注册的 `IDropTarget`，换上一个自己的实现：读
+`CF_HDROP`、发与 Tauri 同名的 `tauri://drag-*` 事件、按页面的判定回报
+`DROPEFFECT_COPY` / `DROPEFFECT_NONE`。页内拖拽没有 `CF_HDROP`，由页面在 `dragstart` 时用
+`set_drop_refusal(refused, active)` 的 `active` 告诉原生"这是我自己的拖拽"，`over` 事件再让它
+像外部文件一样跟随按钮判定；松手时即使回报 `None`，OLE 仍会调用 `Drop`，所以不需要 macOS 那套
+松手轮询。
+
+**从列表拖出的行在按钮之间不拒绝。** 行可能被拖出 Shift 交给别的应用，指针不在三个按钮上时
+不能画禁止光标；只有停在某个按钮上、且该按钮不能处理这个文件时才拒绝。外部拖入的文件仍然只有
+三个按钮是落点，面板空白处继续拒绝。这条区分由 `rowDropEffectFor()` 与 `dropEffectFor()` 分别
+表达：`dropRefused` 在 `rowDragging` 时用前者，否则用后者；`rowDragOver` 的 `dropEffect` 也走
+前者，两条通道才不会一个说欢迎、一个说禁止。
 
 **被拒绝的手势没有收尾事件，所以盯鼠标松开。** 落点回报 `None` 时 AppKit 既不发
 `performDragOperation:` 也不发 `draggingExited:`，按钮会一直停在禁用态、面板看起来卡住了。
@@ -694,7 +730,7 @@ cd src-tauri && cargo test --lib update::
 | 面板不要用 `is-dragging` 自己做拖放反馈 | 内部拖拽拿不到原生事件，只有外部拖拽会点亮面板，两种拖法观感不同；把反馈收在按钮上，两条路径共用同一套 `has-drop-target`。 |
 | 三个按钮共用 `src/lib/dropCapabilities.ts` 一条规则 | 判定原先只写在「文字识别」上，另外两个按钮照旧执行，于是"能处理就处理、不能处理就禁止"在同一个面板里有两种口径。视觉状态（`spent()`）、`dropFiles` 的实际执行、`aimedAction` 的点亮，三处必须问同一个函数，否则会出现"看着能按、按下去什么都不做"或者反过来。 |
 | 「处理不了」不接受兜底，也不解释拒绝 | 按钮说做什么就做什么：既不能转交别的圆环，也不能弹一条"为什么不行"——那等于让用户先做错再被纠正。按钮禁用加光标禁止符号就是全部答复。 |
-| 拒绝交给光标，按钮侧不再叠符号；为此必须接管原生回报 | 光标上的复制角标本来就是"这个落点要不要文件"的答复，两条投递路径都能改到它，观感天然一致；代价是 macOS 要在 `drop_cursor.rs` 里改掉 wry 固定回报的 `NSDragOperation::Copy`。页内拖拽仍走 `dropEffectFor()`，Chromium 会照它画禁止光标。 |
+| 拒绝交给光标，按钮侧不再叠符号；为此必须接管原生回报 | 光标上的复制角标本来就是"这个落点要不要文件"的答复，两条投递路径都能改到它，观感天然一致；代价是 macOS 要在 `drop_cursor.rs` 里改掉 wry 固定回报的 `NSDragOperation::Copy`。页内拖拽走 `rowDropEffectFor()`（按钮之间欢迎，只有不能处理的按钮拒绝），外部拖入走 `dropEffectFor()`。 |
 | 禁用按钮要 `pointer-events: none` | 落点靠坐标命中，不靠元素应答；禁用后按钮若仍占命中区，拖拽事件不再回到它身上，`dropAction` 会停在上一个应答的按钮上。 |
 | 内部拖拽的原生 `enter` 不带文件名，要合并不要覆盖 | `collect_paths` 只读文件列表，页内拖拽带的是 `text/uri-list`，于是回报空数组；直接写入会把 `dragstart` 登记的行路径冲掉，三个按钮全点亮、松手又静默。`dragPathsKnown()` 保留已知的那一份。 |
 | `actionCanServe` 在"文件未知"时必须返回 true | Windows 的拖拽在载荷可读之前可能报告 0 个文件；按空列表判定会把三个按钮全部禁掉，一次本来能用的手势就废了。只有"知道文件、且知道处理不了"才禁止。 |

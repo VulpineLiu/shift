@@ -487,6 +487,10 @@ fn windows_tool_directories() -> Vec<PathBuf> {
     let mut directories = Vec::new();
     for (variable, suffix) in [
         ("LOCALAPPDATA", r"Microsoft\WinGet\Links"),
+        // `--scope machine` portable installs (the elevated rung) put their command
+        // aliases under Program Files instead of the per-user Links directory.
+        ("ProgramFiles", r"WinGet\Links"),
+        ("ProgramFiles(x86)", r"WinGet\Links"),
         ("LOCALAPPDATA", r"Microsoft\WindowsApps"),
         ("LOCALAPPDATA", "Pandoc"),
         ("LOCALAPPDATA", r"Programs\Pandoc"),
@@ -572,25 +576,41 @@ fn find_file_below(
 }
 
 #[cfg(target_os = "windows")]
+fn windows_winget_package_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        roots.push(PathBuf::from(local).join(r"Microsoft\WinGet\Packages"));
+    }
+    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(program_files) = std::env::var_os(variable) {
+            roots.push(PathBuf::from(program_files).join(r"WinGet\Packages"));
+        }
+    }
+    roots
+}
+
+#[cfg(target_os = "windows")]
 fn find_winget_package_tool(name: &str, file_names: &[String]) -> Option<PathBuf> {
     let prefixes = windows_winget_prefixes(name);
     if prefixes.is_empty() {
         return None;
     }
-    let packages =
-        PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"Microsoft\WinGet\Packages");
-    let entries = fs::read_dir(packages).ok()?;
-    for entry in entries.flatten() {
-        let package_name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        if !entry.path().is_dir()
-            || !prefixes
-                .iter()
-                .any(|prefix| package_name.starts_with(prefix))
-        {
+    for packages in windows_winget_package_roots() {
+        let Ok(entries) = fs::read_dir(packages) else {
             continue;
-        }
-        if let Some(found) = find_file_below(&entry.path(), file_names, 6) {
-            return Some(found);
+        };
+        for entry in entries.flatten() {
+            let package_name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if !entry.path().is_dir()
+                || !prefixes
+                    .iter()
+                    .any(|prefix| package_name.starts_with(prefix))
+            {
+                continue;
+            }
+            if let Some(found) = find_file_below(&entry.path(), file_names, 6) {
+                return Some(found);
+            }
         }
     }
     None

@@ -94,12 +94,31 @@ export function actionCanServe(action: DropAction, paths: string[] | null): bool
  * `dropEffect` at `copy` tells the operating system the drop is welcome, which is the
  * mismatch users see as "it looks processable, but releasing does nothing". No button
  * under the pointer is also no drop: the panel itself runs nothing.
+ *
+ * This is the rule for files arriving from outside Shift, whose only destinations are
+ * the three buttons. A row dragged out of the Recent list uses `rowDropEffectFor`:
+ * it may be leaving Shift for another app, so the panel between the buttons is not a
+ * refusal.
  */
 export function dropEffectFor(
   action: DropAction | null,
   paths: string[] | null,
 ): "copy" | "none" {
   return action && actionCanServe(action, paths) ? "copy" : "none";
+}
+
+/**
+ * The cursor for a row dragged out of the Recent list.
+ *
+ * The row is welcome to leave Shift for another app, so the panel between the three
+ * buttons is not a refusal. Only the button under the pointer gets a vote, and only a
+ * button that cannot serve the file says no.
+ */
+export function rowDropEffectFor(
+  action: DropAction | null,
+  paths: string[] | null,
+): "copy" | "none" {
+  return action === null || actionCanServe(action, paths) ? "copy" : "none";
 }
 
 /**
